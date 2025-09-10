@@ -11,7 +11,6 @@ class Rol(IntEnum):
     enfermero_a = 3                 # Enfermero/a
     jefe_otorrinolaringologia = 4   # Jefe Médico Otorrino
     medico = 5                      # Médico Otorrino
-    paciente = 6                    # Paciente (si lo quieres incluir)
     
 # ---------- auth ----------
 class Token(BaseModel):

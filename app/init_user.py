@@ -27,7 +27,7 @@ def create_initial_user() -> None:
     load_dotenv()
 
     # Abrimos/cerramos sesión de forma segura
-    with SessionLocal() as db:  # type: Session
+    with SessionLocal() as db: 
         try:
             # ¿Ya existe al menos un usuario?
             hay_usuarios = db.execute(

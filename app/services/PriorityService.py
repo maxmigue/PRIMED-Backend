@@ -17,14 +17,20 @@ from app.models import (
     Patologia,
     Paciente,
     Cirugia,
+    Usuario,
+    InformacionPsicosocial,
+    MedicoPeriodoEspera
 )
 from app.utils.utilities import Utilities
 from typing import Optional
+from app.const.const import ROLES
+from sqlalchemy import cast, Date
 
 
 class PriorityService:
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, user: Usuario = None):
         self.db = db
+        self.user = user
         self.utils = Utilities(db)
 
 
@@ -77,6 +83,9 @@ class PriorityService:
         query = query.filter(
             PeriodoEspera.active == True, PeriodoEspera.posicion_lista != None
         )
+        if self.user is not None and self.user.rol == ROLES.MEDICO:
+            query = query.join(PeriodoEspera.medico_periodos)
+            query = query.filter(MedicoPeriodoEspera.medico_id == self.user.id)
         query = query.order_by(asc(PeriodoEspera.posicion_lista))
 
         skip = (page - 1) * limit
@@ -94,7 +103,8 @@ class PriorityService:
             )
 
             lista.append(
-                {
+                {   
+                    "id": paciente.id,
                     "posicion": periodo.posicion_lista,
                     "periodo_id": periodo.id,
                     "nombre": paciente.nombre,
@@ -116,6 +126,7 @@ class PriorityService:
                         info_clinica.plazo_maximo_cirugia
                         - periodo.fecha_inicio_espera.date()
                     ).days,
+                    "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date())
                 }
             )
 
@@ -252,7 +263,10 @@ class PriorityService:
 
 
     def get_surgeries_programmed(self, skip: int, limit: int) -> list[Cirugia]:
-        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia == "Programado").order_by(asc(Cirugia.fecha_programada))
+        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia == "Programado")
+        if self.user is not None and self.user.rol == ROLES.MEDICO:
+            l = l.join(Cirugia.periodo_espera).join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera == self.user.id)
+        l = l.order_by(asc(Cirugia.fecha_programada))
         total = l.count()
         resultados = l.offset(skip).limit(limit).all()
         
@@ -293,7 +307,7 @@ class PriorityService:
                     "ficha_clinica": paciente.ficha_clinica,
                     "rut": paciente.rut,
                     "fecha_ingreso": periodo.fecha_inicio_espera.date(),
-                    "fecha_cirugia": cirugia.fecha_programada.date(),
+                    "fecha_cirugia": cirugia.fecha_programada,
                     "tiempo_espera": int(
                         (
                             datetime.now().date() - periodo.fecha_inicio_espera.date()
@@ -326,33 +340,42 @@ class PriorityService:
 
 
     def get_surgeries_cancelled(self, skip: int, limit: int) -> list[Cirugia]:
-        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia != "Programado").order_by(desc(Cirugia.fecha_salida))
-        total = l.count()
-        resultados = l.offset(skip).limit(limit).all()
+        lista = self.db.query(PeriodoEspera)
+        if self.user is not None and self.user.rol == ROLES.MEDICO:
+            lista = lista.join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera == self.user.id)
+        lista = lista.filter(PeriodoEspera.causal != None)
+        lista = lista.order_by(desc(PeriodoEspera.fecha_salida))
+        total = lista.count()
+        resultados = lista.offset(skip).limit(limit).all()
         
         return resultados, total
 
 
     def getEliminatedPacient(self, skip: int, limit: int):
-        cirugias, total = self.get_surgeries_cancelled(skip, limit)
+        periodos, total = self.get_surgeries_cancelled(skip, limit)
 
         response = []
 
-        for c in cirugias:
-            cirugia: Cirugia = c
-            periodo: PeriodoEspera = cirugia.periodo_espera
+        for p in periodos:
+            periodo: PeriodoEspera = p
+            cirugias: list[Cirugia] = periodo.cirugias
             paciente: Paciente = periodo.paciente
+
+            # Elegir la cirugía más reciente si existe
+            cirugia: Cirugia | None = None
+            if cirugias:
+                cirugia = max(cirugias, key=lambda c: c.id)
 
             response.append(
                 {
-                    "id": cirugia.id,
+                    "id": cirugia.id if cirugia else None,
                     "nombre": paciente.nombre,
                     "rut": paciente.rut,
                     "ficha_clinica": paciente.ficha_clinica,
                     "fecha_ingreso": periodo.fecha_inicio_espera.date(),
-                    "fecha_cirugia": cirugia.fecha_programada.date(),
-                    "causal_salida": cirugia.observaciones,
-                    "fecha_salida": cirugia.fecha_salida.date(),
+                    "fecha_cirugia": cirugia.fecha_programada.date() if cirugia else None,
+                    "causal_salida": periodo.causal,
+                    "fecha_salida": periodo.fecha_salida.date() if periodo.fecha_salida else None,
                 }
             )
 

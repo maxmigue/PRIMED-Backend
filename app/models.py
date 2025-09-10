@@ -61,6 +61,8 @@ class PeriodoEspera(Base):
     fecha_inicio_espera = Column(DateTime, default=func.now())
     fecha_fin_espera = Column(DateTime, nullable=True)
     detalle = Column(Text, nullable=True)
+    causal = Column(String, nullable=True)
+    fecha_salida = Column(DateTime, nullable=True)
     
     paciente = relationship("Paciente", back_populates="periodo_espera")
     detalle_diagnostico = relationship("DetalleDiagnostico", back_populates="periodo_espera")
@@ -81,6 +83,7 @@ class MedicoPeriodoEspera(Base):
     periodo_espera_id = Column(Integer, ForeignKey("Periodo_Espera.id"))
     medico_id = Column(Integer, ForeignKey("Usuario.id"))
     fecha_asignacion = Column(DateTime, default=func.now())
+    activo = Column(Boolean, nullable=True, default=True)
     
     medico = relationship("Usuario", back_populates="medico_periodos")
     periodo_espera = relationship("PeriodoEspera", back_populates="medico_periodos")
@@ -92,10 +95,23 @@ class Diagnostico(Base):
     __tablename__ = "Diagnostico"
     
     id = Column(Integer, primary_key=True, index=True)
+    codigo = Column(String, nullable=True)
     nombre = Column(String, nullable=False)
     peso = Column(Float, nullable=False)
+    tipo_cirugia_id = Column(Integer, ForeignKey("Tipo_Cirugia.id"))
     
+    tipo_cirugia = relationship("TipoCirucia", back_populates="diagnosticos")
     detalle_diagnostico = relationship("DetalleDiagnostico", back_populates="diagnostico")
+    
+
+class TipoCirucia(Base):
+    __tablename__ = "Tipo_Cirugia"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    codigo = Column(String, nullable=True)
+    nombre = Column(String, nullable=True)
+    
+    diagnosticos = relationship("Diagnostico", back_populates="tipo_cirugia")
 
 
 # -------------------------
@@ -168,9 +184,7 @@ class Cirugia(Base):
     id = Column(Integer, primary_key=True, index=True)
     periodo_id = Column(Integer, ForeignKey("Periodo_Espera.id"))
     fecha_programada = Column(DateTime, nullable=True)
-    fecha_salida = Column(DateTime, nullable=True)
     estado_cirugia = Column(String, nullable=False)
-    observaciones = Column(String, nullable=True)
     
     periodo_espera = relationship("PeriodoEspera", back_populates="cirugias")
 

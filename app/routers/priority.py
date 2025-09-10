@@ -44,7 +44,7 @@ async def get_priority_list(
         "plazo_maximo_cirugia_max": plazo_maximo_cirugia_max
     }
     
-    return PriorityService(db).get_priority_list(page, limit, filters)
+    return PriorityService(db, user).get_priority_list(page, limit, filters)
 
 
 @router.get("/list/export")
@@ -74,7 +74,7 @@ async def get_details_by_periodo_id(id: int, db: Session = Depends(get_db), user
 @router.get("/list/selected")
 async def get_select_list(page: int = 1, limit: int = 10, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     skip = (page - 1) * limit
-    selected_pacients, total = PriorityService(db).getSelectedPacient(skip, limit)
+    selected_pacients, total = PriorityService(db, user).getSelectedPacient(skip, limit)
     total_pages = math.ceil(total / limit) if limit else 1
     current_page = (skip // limit) + 1 if limit else 1
     
@@ -90,7 +90,7 @@ async def get_select_list(page: int = 1, limit: int = 10, db: Session = Depends(
 @router.get("/list/eliminated")
 async def get_eliminated_list(page: int = 1, limit: int = 10, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     skip = (page - 1) * limit
-    selected_pacients, total = PriorityService(db).getEliminatedPacient(skip, limit)
+    selected_pacients, total = PriorityService(db, user).getEliminatedPacient(skip, limit)
     total_pages = math.ceil(total / limit) if limit else 1
     current_page = (skip // limit) + 1 if limit else 1
     

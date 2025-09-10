@@ -53,3 +53,18 @@ async def enviar_bienvenida(email: str, nombre: str, password_plana: str):
         "Saludos."
     )
     await send_email_async(email, subject, body)
+
+
+async def enviar_restablecer_password(email: str, password_plana: str):
+    """
+    Envío de correo para restablecer contraseña.
+    """
+    subject = "Restablecer contraseña"
+    body = (
+        f"Hola,\n\n"
+        "Has solicitado restablecer tu contraseña.\n\n"
+        f"Contraseña temporal: {password_plana}\n\n"
+        "Por seguridad, inicia sesión y cambia tu contraseña cuanto antes.\n"
+        "Saludos."
+    )
+    await send_email_async(email, subject, body)

@@ -15,6 +15,7 @@ from app.routers import (
     surgery,
     causales,
     report,
+    data,
 )
 from dotenv import load_dotenv
 from app.init_user import create_initial_user
@@ -27,7 +28,7 @@ app = FastAPI()
 
 origins = [
     "http://localhost:3000",
-    "https://primed-frontend.onrender.com"
+    "https://primed-frontend.onrender.com",
 ]
 
 app.add_middleware(
@@ -50,6 +51,7 @@ app.include_router(priority.router)
 app.include_router(surgery.router)
 app.include_router(causales.router)
 app.include_router(report.router)
+app.include_router(data.router)
 
 # python -m uvicorn app.main:app --reload
 # alembic revision --autogenerate -m "Crear tablas iniciales"

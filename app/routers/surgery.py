@@ -22,3 +22,7 @@ async def delete_by_surgery(causal: CausalAsignar, db: Session = Depends(get_db)
 async def create_surgery(periodo_id: int, fecha: date,  db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return SurgeryService(db).agendar_cirugia(periodo_id, fecha)
 
+@router.put("/reprogramar/{periodo_id}/{fecha}")
+async def reprogramar_surgery(periodo_id: int, fecha: date,  db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return SurgeryService(db).reprogramar_cirugia(periodo_id, fecha)
+

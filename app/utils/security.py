@@ -12,7 +12,7 @@ import string
 
 SECRET_KEY = os.getenv("SECRET_KEY", "default_inseguro_en_dev")  
 ALGORITHM   = "HS256"
-ACCESS_TTL  = timedelta(hours=18)
+ACCESS_TTL  = timedelta(hours=12)
 
 pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 

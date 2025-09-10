@@ -82,7 +82,7 @@ def login(
     db: Session = Depends(get_db),
 ):
     rut = login_in.rut.strip()
-    user: Optional[Usuario] = db.query(Usuario).filter(Usuario.rut == rut).first()
+    user: Optional[Usuario] = db.query(Usuario).filter(Usuario.rut == rut, Usuario.activo.is_(True)).first()
 
     if not user or not verify_password(login_in.password, user.password):
         # Mensaje genérico = sin enumeración de usuario
