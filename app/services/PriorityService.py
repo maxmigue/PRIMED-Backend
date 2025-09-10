@@ -1,0 +1,360 @@
+# File: app\services\PriorityService.py
+# Created: 2025-06-25
+
+import io
+import csv
+import math
+from datetime import datetime, date
+from sqlalchemy import asc, desc    
+from sqlalchemy.orm import Session
+from app.services.CalculadoraPuntaje import CalculadoraPuntaje
+from app.models import (
+    PeriodoEspera,
+    DetalleDiagnostico,
+    DetallePacientePatologia,
+    Diagnostico,
+    InformacionMedica,
+    Patologia,
+    Paciente,
+    Cirugia,
+)
+from app.utils.utilities import Utilities
+from typing import Optional
+
+
+class PriorityService:
+    def __init__(self, db: Session):
+        self.db = db
+        self.utils = Utilities(db)
+
+
+    def calcular_puntaje_estatico(self, periodo_id: int) -> float:
+        periodo: PeriodoEspera = (
+            self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
+        )
+
+        puntaje = CalculadoraPuntaje(self.db).static_score(periodo_id)
+        periodo.ingreso_score = puntaje
+
+        self.db.commit()
+        self.db.refresh(periodo)
+
+        return int(math.ceil(self.actualizar_lista_priorizada(periodo_id) / 10))
+
+
+    def actualizar_lista_priorizada(self, periodo_id: Optional[int] = None) -> None:
+        query = self.db.query(PeriodoEspera)
+        query = query.filter(
+            PeriodoEspera.active == True, PeriodoEspera.ingreso_score != None
+        ).all()
+
+        periodos = []
+        for i in range(len(query)):
+            dinamico = CalculadoraPuntaje(self.db).dynamic_score(
+                query[i].id, date.today()
+            )
+            periodos.append(
+                {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
+            )
+
+        periodos.sort(key=lambda x: x["score"], reverse=True)
+
+        pos = None
+        for p in periodos:
+            self.db.query(PeriodoEspera).filter(
+                PeriodoEspera.id == p["periodo_id"]
+            ).update({"posicion_lista": periodos.index(p) + 1})
+            self.db.commit()
+
+            if p["periodo_id"] == periodo_id:
+                pos = periodos.index(p) + 1
+
+        return pos
+
+
+    def get_priority_list(self, page: int, limit: int, filters: dict) -> list[dict]:
+        query = self.db.query(PeriodoEspera).join(PeriodoEspera.paciente)
+        query = query.filter(
+            PeriodoEspera.active == True, PeriodoEspera.posicion_lista != None
+        )
+        query = query.order_by(asc(PeriodoEspera.posicion_lista))
+
+        skip = (page - 1) * limit
+        total_pages = math.ceil(query.count() / limit) if limit else 1
+        current_page = (skip // limit) + 1 if limit else 1
+
+        lista = []
+        for periodo in query.offset(skip).limit(limit).all():
+            paciente: Paciente = periodo.paciente
+            info_clinica: InformacionMedica = (
+                self.db.query(InformacionMedica)
+                .filter(InformacionMedica.periodo_espera_id == periodo.id)
+                .order_by(desc(InformacionMedica.fecha_creacion))
+                .first()
+            )
+
+            lista.append(
+                {
+                    "posicion": periodo.posicion_lista,
+                    "periodo_id": periodo.id,
+                    "nombre": paciente.nombre,
+                    "ficha_clinica": paciente.ficha_clinica,
+                    "rut": paciente.rut,
+                    "fecha_ingreso": periodo.fecha_inicio_espera,
+                    "tiempo_espera": int(
+                        (
+                            datetime.now().date() - periodo.fecha_inicio_espera.date()
+                        ).days
+                    ),
+                    "tiempo_maximo_espera": int(
+                        (info_clinica.plazo_maximo_cirugia - date.today()).days
+                    ),
+                    "vulnerabilidad": (
+                        date.today() - periodo.fecha_inicio_espera.date()
+                    ).days
+                    / (
+                        info_clinica.plazo_maximo_cirugia
+                        - periodo.fecha_inicio_espera.date()
+                    ).days,
+                }
+            )
+
+        return {
+            "data": lista,
+            "total": query.count(),
+            "limit": limit,
+            "current_page": current_page,
+            "total_pages": total_pages,
+        }
+
+
+    def getPriorityListCSV(self):
+        priority_list: list[PeriodoEspera] = self.db.query(PeriodoEspera)
+        priority_list = priority_list.join(PeriodoEspera.paciente)
+        priority_list = priority_list.join(PeriodoEspera.detalle_diagnostico)
+        priority_list = priority_list.filter(
+            PeriodoEspera.active == True, PeriodoEspera.posicion_lista != None
+        )
+        priority_list = priority_list.order_by(asc(PeriodoEspera.posicion_lista))
+        priority_list = priority_list.all()
+
+        csv_buffer = io.StringIO()  # Crear buffer vacío para el CSV
+        csv_buffer.write("\ufeff")
+        writer = csv.writer(csv_buffer, delimiter=";")
+
+        writer.writerow(
+            [
+                "Posicion",
+                "Paciente",
+                "Edad",
+                "N° de Ficha",
+                "Rut",
+                "Fecha de Ingreso",
+                "Tiempo Espera",
+                "Tiempo Máximo de Espera",
+                "Vulnerabilidad",
+                "COMGES",
+                "Patologias",
+                "Equipo Especial",
+                "Insumos Especiales",
+                "Diagnosticos",
+                "Detalle Diagnostico",
+            ]
+        )
+
+        for periodo in priority_list:
+            paciente: Paciente = periodo.paciente
+            info_medica: InformacionMedica = (
+                self.db.query(InformacionMedica)
+                .filter(InformacionMedica.periodo_espera_id == periodo.id)
+                .order_by(desc(InformacionMedica.fecha_creacion))
+                .first()
+            )
+
+            det_diagnosticos: list[DetalleDiagnostico] = periodo.detalle_diagnostico
+            diagnosticos: list[Diagnostico] = [
+                diagnostico.diagnostico for diagnostico in det_diagnosticos
+            ]
+            diagnosticos = [d.nombre.lower() for d in diagnosticos]
+
+            det_patologia: list[DetallePacientePatologia] = periodo.detalle_patologia
+            patologias: list[Patologia] = [
+                patologia.patologia for patologia in det_patologia
+            ]
+            patologias = [p.nombre.lower() for p in patologias]
+
+            COMGES = "Sí" if self.utils.is_comges(periodo.fecha_inicio_espera.date()) else "No"
+            vulnerabilidad = CalculadoraPuntaje.vulneability(
+                periodo.fecha_inicio_espera.date(),
+                date.today(),
+                info_medica.plazo_maximo_cirugia,
+                info_medica.urgencia_relativa,
+            )
+
+            writer.writerow(
+                [
+                    periodo.posicion_lista,  # Posicion
+                    paciente.nombre,  # Paciente
+                    paciente.edad,  # Edad
+                    paciente.ficha_clinica,  # Ficha Clinica
+                    paciente.rut,  # Rut
+                    periodo.fecha_inicio_espera.date(),  # Fecha de Ingreso
+                    int(
+                        (
+                            datetime.now().date() - periodo.fecha_inicio_espera.date()
+                        ).days
+                    ),  # Tiempo de Espera
+                    int(
+                        (info_medica.plazo_maximo_cirugia - datetime.now().date()).days
+                    ),  # Tiempo maximo de espera
+                    str(round(vulnerabilidad, 5)).replace(".", ","),  # Vulneravilidad
+                    COMGES,  # COMGES
+                    patologias,  # Patologias
+                    info_medica.equipo_especial,  # Equipo Especial
+                    info_medica.insumo_especial,  # Insumos Especiales
+                    diagnosticos,  # Diagnosticos
+                    periodo.detalle,  # Detalle de Diagnostico
+                ]
+            )
+
+        csv_buffer.seek(0)  # Volver al inicio para leer después
+        return csv_buffer
+
+
+    def getDetails(self, periodo_id: int):
+        periodo: PeriodoEspera = (
+            self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
+        )
+
+        detalle_diagnostico: list[DetalleDiagnostico] = periodo.detalle_diagnostico
+        diagnosticos: list[Diagnostico] = [
+            diagnostico.diagnostico for diagnostico in detalle_diagnostico
+        ]
+        diagnosticos: list[Diagnostico] = [
+            diagnostico.nombre for diagnostico in diagnosticos
+        ]
+
+        detalle_patologias: list[DetallePacientePatologia] = periodo.detalle_patologia
+        patologias: list[Patologia] = [
+            patologia.patologia for patologia in detalle_patologias
+        ]
+        patologias: list[Patologia] = [patologia.nombre for patologia in patologias]
+
+        medical_info: InformacionMedica = (
+            self.db.query(InformacionMedica)
+            .filter(InformacionMedica.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionMedica.fecha_creacion))
+            .first()
+        )
+        equipo, insumo = medical_info.equipo_especial, medical_info.insumo_especial
+
+        return diagnosticos, patologias, equipo, insumo, periodo.detalle
+
+
+    def get_surgeries_programmed(self, skip: int, limit: int) -> list[Cirugia]:
+        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia == "Programado").order_by(asc(Cirugia.fecha_programada))
+        total = l.count()
+        resultados = l.offset(skip).limit(limit).all()
+        
+        return resultados, total
+
+
+    def getSelectedPacient(self, skip: int, limit: int):
+        cirugias, total = self.get_surgeries_programmed(skip, limit)
+
+        response = []
+
+        for c in cirugias:
+            cirugia: Cirugia = c
+            periodo: PeriodoEspera = cirugia.periodo_espera
+            paciente: Paciente = periodo.paciente
+            medical: InformacionMedica = (
+                self.db.query(InformacionMedica)
+                .filter(InformacionMedica.periodo_espera_id == periodo.id)
+                .order_by(desc(InformacionMedica.fecha_creacion))
+                .first()
+            )
+
+            diagnosticos: list[DetalleDiagnostico] = periodo.detalle_diagnostico
+            diagnosticos: list[Diagnostico] = [
+                diagnostico.diagnostico for diagnostico in diagnosticos
+            ]
+
+            patologias: list[DetallePacientePatologia] = periodo.detalle_patologia
+            patologias: list[Patologia] = [
+                patologia.patologia for patologia in patologias
+            ]
+
+            response.append(
+                {
+                    "periodo_id": periodo.id,
+                    "cirugia_id": cirugia.id,
+                    "nombre": paciente.nombre,
+                    "ficha_clinica": paciente.ficha_clinica,
+                    "rut": paciente.rut,
+                    "fecha_ingreso": periodo.fecha_inicio_espera.date(),
+                    "fecha_cirugia": cirugia.fecha_programada.date(),
+                    "tiempo_espera": int(
+                        (
+                            datetime.now().date() - periodo.fecha_inicio_espera.date()
+                        ).days
+                    ),
+                    "tiempo_maximo_espera": int(
+                        (medical.plazo_maximo_cirugia - datetime.now().date()).days
+                    ),
+                    "vulnerabilidad": (
+                        (
+                            datetime.now().date() - periodo.fecha_inicio_espera.date()
+                        ).days
+                    )
+                    / int(
+                        (
+                            medical.plazo_maximo_cirugia
+                            - periodo.fecha_inicio_espera.date()
+                        ).days
+                    ),
+                    "diagnosticos": [d.nombre.title() for d in diagnosticos],
+                    "patologias": [p.nombre.title() for p in patologias],
+                    "equipo": medical.equipo_especial,
+                    "insumo": medical.insumo_especial,
+                    "detalle": periodo.detalle,
+                    "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date()),
+                }
+            )
+
+        return response, total
+
+
+    def get_surgeries_cancelled(self, skip: int, limit: int) -> list[Cirugia]:
+        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia != "Programado").order_by(desc(Cirugia.fecha_salida))
+        total = l.count()
+        resultados = l.offset(skip).limit(limit).all()
+        
+        return resultados, total
+
+
+    def getEliminatedPacient(self, skip: int, limit: int):
+        cirugias, total = self.get_surgeries_cancelled(skip, limit)
+
+        response = []
+
+        for c in cirugias:
+            cirugia: Cirugia = c
+            periodo: PeriodoEspera = cirugia.periodo_espera
+            paciente: Paciente = periodo.paciente
+
+            response.append(
+                {
+                    "id": cirugia.id,
+                    "nombre": paciente.nombre,
+                    "rut": paciente.rut,
+                    "ficha_clinica": paciente.ficha_clinica,
+                    "fecha_ingreso": periodo.fecha_inicio_espera.date(),
+                    "fecha_cirugia": cirugia.fecha_programada.date(),
+                    "causal_salida": cirugia.observaciones,
+                    "fecha_salida": cirugia.fecha_salida.date(),
+                }
+            )
+
+        return response, total
+

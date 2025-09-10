@@ -1,0 +1,40 @@
+# Entorno virtual (puede variar el nombre, por ejemplo: venv, .venv, env, etc.)
+venv/
+.venv/
+env/
+ENV/
+
+# Archivos de entorno
+.env
+.env.*
+
+# Archivos compilados de Python
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Archivos de log y bases de datos temporales
+*.log
+*.sqlite3
+
+# Archivos de configuración de editores
+.vscode/
+.idea/
+
+# Archivos de sistema
+.DS_Store
+Thumbs.db
+
+# Archivos de pruebas
+.coverage
+htmlcov/
+.tox/
+.pytest_cache/
+
+# Distribución / compilación
+build/
+dist/
+*.egg-info/
+
+# Dependencias
+pip-wheel-metadata/
