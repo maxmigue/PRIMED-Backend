@@ -29,6 +29,7 @@ app = FastAPI()
 origins = [
     "http://localhost:3000",
     "https://primed-frontend.onrender.com",
+    "*"
 ]
 
 app.add_middleware(

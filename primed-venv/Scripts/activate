@@ -35,7 +35,7 @@ deactivate () {
 # unset irrelevant variables
 deactivate nondestructive
 
-VIRTUAL_ENV="C:\Users\maxoO\Desktop\Utalca\PROYECTO DE TITULACIÓN\PRIMED-REPO\Backend\primed-venv"
+VIRTUAL_ENV="C:\Users\maxoO\Desktop\Utalca\PROYECTO DE TITULACIÓN\PRIMED-REPO-II\PRIMED-Backend\primed-venv"
 export VIRTUAL_ENV
 
 _OLD_VIRTUAL_PATH="$PATH"

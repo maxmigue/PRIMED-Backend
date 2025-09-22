@@ -38,3 +38,6 @@ dist/
 
 # Dependencias
 pip-wheel-metadata/
+
+#venv
+primed-venv/
