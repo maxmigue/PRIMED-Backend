@@ -7,6 +7,7 @@ import math
 from datetime import datetime, date
 from sqlalchemy import asc, desc    
 from sqlalchemy.orm import Session
+from app.services.PredictorAI import PredictorAI
 from app.services.CalculadoraPuntaje import CalculadoraPuntaje
 from app.models import (
     PeriodoEspera,
@@ -46,6 +47,44 @@ class PriorityService:
         self.db.refresh(periodo)
 
         return int(math.ceil(self.actualizar_lista_priorizada(periodo_id) / 10))
+    
+    def actualizar_lista_prediccion(self, periodo_id: Optional[int] = None) -> None:
+        query = self.db.query(PeriodoEspera)
+
+        query = query.filter(
+                PeriodoEspera.active == True, PeriodoEspera.ingreso_score != None
+            ).all()
+
+        predictor = PredictorAI(self.db)
+
+        # Cargar el modelo de IA una vez
+        modelo = predictor.load_model('modelo-ai/optimized_lgbm_model.txt')
+
+        periodos = []
+        for i in range(len(query)):
+            dinamico = PredictorAI(self.db).predict(
+                query[i].id, date.today(), modelo
+            )
+            
+            periodos.append(
+                {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
+            )
+            
+
+        periodos.sort(key=lambda x: x["score"], reverse=True)
+
+        pos = None
+        for p in periodos:
+            self.db.query(PeriodoEspera).filter(
+                PeriodoEspera.id == p["periodo_id"]
+            ).update({"posicion_lista": periodos.index(p) + 1})
+            self.db.commit()
+
+            if p["periodo_id"] == periodo_id:
+                pos = periodos.index(p) + 1
+            
+        print(periodos)
+        return pos
 
 
     def actualizar_lista_priorizada(self, periodo_id: Optional[int] = None) -> None:
@@ -64,6 +103,7 @@ class PriorityService:
             )
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
+        print(periodos)
 
         pos = None
         for p in periodos:

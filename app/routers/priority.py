@@ -24,6 +24,10 @@ async def get_priority_list(periodo_id: int, db: Session = Depends(get_db), user
 async def get_priority_list(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return PriorityService(db).actualizar_lista_priorizada()
 
+@router.post("/predict/refresh")
+async def refresh_predictions(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return PriorityService(db).actualizar_lista_prediccion()
+
 
 @router.get("/list")
 async def get_priority_list(

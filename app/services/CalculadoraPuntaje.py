@@ -308,18 +308,3 @@ class CalculadoraPuntaje:
 
         return puntaje_medico + puntaje_psicosocial + x + y
     
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    
-    

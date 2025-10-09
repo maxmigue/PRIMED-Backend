@@ -1,3 +1,6 @@
+import pandas as pd
+
+
 CVW = {
     "sever": 10.00, # Progresión y Severidad de la Enfermedad
     "urg": 7.00,    # Urgencia Relativa
@@ -76,3 +79,28 @@ class ROLES:
     ENFERMERO = 3            # "Enfermero/a"
     JEFE = 4                 # "Jefe de Otorrinolaringología"
     MEDICO = 5               # "Médico"
+
+# Parámetros de normalización 
+NORMALIZATION_MEAN = pd.Series({
+    'Sever': 1.902439,
+    'Urg': 5.902439,
+    'Hanor': 1.882927,
+    'Com': 1.995122,
+    'Lfam': 1.180488,
+    'Olim': 1.448780,
+    'Tsuen': 1.785366,
+    'Dolor': 3.673171,
+    'Dest': 1.975610
+})
+
+NORMALIZATION_STD = pd.Series({
+    'Sever': 0.641875,
+    'Urg': 2.380526,
+    'Hanor': 0.668589,
+    'Com': 0.667873,
+    'Lfam': 0.385535,
+    'Olim': 0.621164,
+    'Tsuen': 0.749366,
+    'Dolor': 2.712627,
+    'Dest': 0.696201
+})
