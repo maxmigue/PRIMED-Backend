@@ -4,6 +4,7 @@
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
+from app.services.SimulationService import SimulationService
 from app.services.PriorityService import PriorityService
 from app.utils.deps import get_db
 from typing import Optional
@@ -19,7 +20,6 @@ router = APIRouter(prefix="/priority", tags=["priority"])
 async def get_priority_list(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return PriorityService(db).calcular_puntaje_estatico(periodo_id)
 
-
 @router.post("/list/refresh")
 async def get_priority_list(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return PriorityService(db).actualizar_lista_priorizada()
@@ -28,6 +28,13 @@ async def get_priority_list(db: Session = Depends(get_db), user: Usuario = Depen
 async def refresh_predictions(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return PriorityService(db).actualizar_lista_prediccion()
 
+@router.get("/explain/{periodo_id}")
+async def explain_prediction(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return PriorityService(db).interpretar_puntaje(periodo_id)
+
+@router.get("/simulate/{periodo_id}/{months}")
+async def simulate_prediction(periodo_id: int, months: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return SimulationService(db).simular_evolucion(periodo_id, months)
 
 @router.get("/list")
 async def get_priority_list(
@@ -37,15 +44,16 @@ async def get_priority_list(
     fecha_ingreso_min: Optional[str] = Query(None),
     fecha_ingreso_max: Optional[str] = Query(None),
     plazo_maximo_cirugia_min: Optional[str] = Query(None),
-    plazo_maximo_cirugia_max: Optional[str] = Query(None), 
+    plazo_maximo_cirugia_max: Optional[str] = Query(None),
+    search: Optional[str] = Query(None),  # 👈 nuevo parámetro
     user: Usuario = Depends(get_current_user)
 ):
-    
     filters = {
         "fecha_ingreso_min": fecha_ingreso_min,
         "fecha_ingreso_max": fecha_ingreso_max,
         "plazo_maximo_cirugia_min": plazo_maximo_cirugia_min,
-        "plazo_maximo_cirugia_max": plazo_maximo_cirugia_max
+        "plazo_maximo_cirugia_max": plazo_maximo_cirugia_max,
+        "search": search  # 👈 se pasa al servicio
     }
     
     return PriorityService(db, user).get_priority_list(page, limit, filters)

@@ -2,7 +2,7 @@ from datetime import date, datetime
 import os
 from sqlalchemy import desc
 from sqlalchemy.orm import Session
-from app.const.const import NORMALIZATION_MEAN, NORMALIZATION_STD
+from app.const.const import NORMALIZATION_MEAN, NORMALIZATION_STD, comorbilityConstant
 from app.models import (
     PeriodoEspera,
     Diagnostico,
@@ -19,8 +19,29 @@ import lightgbm as lgb
 import joblib
 import pandas as pd
 
-# Variables dinámicas utilizadas en el modelo (Necesitan normalizarse)
-dynamic_variables = ['Sever', 'Urg', 'Hanor', 'Com', 'Lfam', 'Olim', 'Tsuen', 'Dolor', 'Dest']
+# Variables utilizadas en el modelo (Necesitan normalizarse)
+vars = [
+    "Sever",        
+    "Urg",          
+    "JClin",        
+    "Tsuen",        
+    "Tlist",        
+    "Pis",          
+    "Dest",         
+    "Com",          
+    "Lfam",         
+    "Hanor",        
+    "Opat",        
+    "Diag",         
+    "Olim",         
+    "Ncuid",        
+    "Rcuid",        
+    "Dolor",        
+    "Dtrab",        
+    "Acc",         
+    "Dtras",        
+    "Ccrit"        
+]
 
 class PredictorAI:
     def __init__(self, db: Session) -> None:
@@ -38,6 +59,55 @@ class PredictorAI:
         :param model: Modelo de IA cargado.
         :return: Lista de variables para la predicción o None si no se puede realizar.
         """
+        X = self.get_predictors(periodo_id, date)
+
+        # Utilizar modelo de IA para predecir el puntaje
+        score = model.predict(X)
+
+        # Convertir a float o lista nativa antes de devolver
+        if isinstance(score, np.ndarray):
+            score = score.tolist()
+
+        #print(score)
+
+        return float(score[0]) if len(score) == 1 else score
+    
+    def explain(self, periodo_id: int, explainer) -> dict:
+        """
+        Genera explicaciones SHAP para la predicción del periodo de espera.
+        :param periodo_id: ID del periodo de espera.
+        :param explainer: Explicador SHAP cargado.
+        :return: Diccionario con valores SHAP y características.
+        """
+        # Obtener la fecha actual
+        current_date = datetime.now().date()
+
+        # Obtener las variables predictoras
+        X = self.get_predictors(periodo_id, current_date)
+        if X is None:
+            return None
+
+        # Obtener los valores SHAP
+        shap_values = explainer.shap_values(X)
+
+        # Convertir a listas nativas para facilitar la serialización
+        shap_values_list = shap_values[0].tolist() if isinstance(shap_values, list) else shap_values.tolist()
+        X_list = X.flatten().tolist()  # Aplanar y convertir a lista
+
+        # Construir el diccionario de resultados
+        result = {
+            "shap_values": shap_values_list,
+            "features": vars,
+            "X": X_list
+        }
+
+        print(result)
+
+        return result
+    
+    def get_predictors(self, periodo_id: int, date: date) -> list:
+        # Inicializar la calculadora de puntaje para funcionalidades extra
+        calculadora = CalculadoraPuntaje(self.db)
 
         # Obtener información médica
         medical_info = self.db.query(InformacionMedica).filter(InformacionMedica.periodo_espera_id == periodo_id).order_by(desc(InformacionMedica.fecha_creacion)).first()
@@ -56,12 +126,22 @@ class PredictorAI:
             .count()
         )
 
-        # Obtener el conteo de diagnósticos (Diag)
-        diag_count = (
+        opat = comorbilityConstant(opat_count)
+
+        # Obtener detalle de diagnósticos (Diag)
+        detalle_diagnosticos = (
             self.db.query(DetalleDiagnostico)
-            .filter(DetalleDiagnostico.periodo_espera_id == periodo_id)
-            .count()
+            .filter(
+                DetalleDiagnostico.periodo_espera_id == periodo_id,
+            )
+            .order_by(desc(DetalleDiagnostico.fecha_creacion))
+            .all()
         )
+        diagnosticos = [d.diagnostico for d in detalle_diagnosticos]
+        if not diagnosticos:
+            return None
+
+        diag = calculadora.riesgo_diagnostico(diagnosticos)
 
         # Obtener el periodo de espera
         p = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
@@ -76,11 +156,6 @@ class PredictorAI:
         # Obtener el tiempo en lista de espera
         tList = (date - p.fecha_inicio_espera.date()).days
 
-        # Calcular el puntaje dinámico para t_maximo_espera y tList
-        calculadora = CalculadoraPuntaje(self.db)
-        t_maximo_espera_puntaje = calculadora.peso_dinamico(date, p.fecha_inicio_espera.date(), "jclin") * t_maximo_espera
-        tList_puntaje = calculadora.peso_dinamico(date, p.fecha_inicio_espera.date(), "tlist") * tList
-
         # Construir variables dinámicas y normalizarlas
         dynamic_values = [
             medical_info.progresion_severidad,   # Sever
@@ -93,22 +168,21 @@ class PredictorAI:
             medical_info.dolor_eva,              # Dolor
             psicosocial_info.disminucion_habilidad_estudiar  # Dest
         ]
-        dynamic_values = self.normalize(dynamic_values)
 
         # Construir X completo usando los valores normalizados 
         X = [
             dynamic_values[0],  # Sever
             dynamic_values[1],  # Urg
-            t_maximo_espera_puntaje, # JClin
+            t_maximo_espera, # JClin
             dynamic_values[6],  # Tsuen
-            tList_puntaje,      # Tlist
+            tList,      # Tlist
             medical_info.mejora_cirugia,  # Pis
             dynamic_values[8],  # Dest
             dynamic_values[3],  # Com
             dynamic_values[4],  # Lfam
             dynamic_values[2],  # Hanor
-            opat_count,         # Opat
-            diag_count,         # Diag
+            opat,         # Opat
+            diag,         # Diag
             dynamic_values[5],  # Olim
             psicosocial_info.necesita_cuidador, # Ncuid
             psicosocial_info.responsable_cuidado, # Rcuid
@@ -119,19 +193,15 @@ class PredictorAI:
             medical_info.cama_cuidado_critico, # Ccrit
         ]
 
+        #print(X)
+        #X = self.normalize(X)
+
         # Asegurar formato 2D
         X = np.array(X)
         if X.ndim == 1:
             X = X.reshape(1, -1)  # convierte [a, b, c] -> [[a, b, c]]
 
-        # Utilizar modelo de IA para predecir el puntaje
-        score = model.predict(X)
-
-        # Convertir a float o lista nativa antes de devolver
-        if isinstance(score, np.ndarray):
-            score = score.tolist()
-
-        return float(score[0]) if len(score) == 1 else score
+        return X
     
     def load_model(self, model_path: str):
         """
@@ -171,13 +241,42 @@ class PredictorAI:
         else:
             raise ValueError(f"Formato de archivo no soportado: {ext}")
     
+    def load_explainer(self, explainer_path: str):
+        """
+        Carga un explicador SHAP (TreeExplainer u otro) desde un archivo .pkl o .joblib.
+        :param explainer_path: Ruta al archivo del explicador.
+        :return: Explicador SHAP cargado.
+        """
+        if not os.path.exists(explainer_path):
+            raise FileNotFoundError(f"El archivo del explicador no existe: {explainer_path}")
+
+        # Intentar primero con joblib (más robusto para objetos grandes)
+        try:
+            explainer = joblib.load(explainer_path)
+        except Exception as joblib_error:
+            try:
+                # Si falla joblib, intentar con pickle estándar
+                with open(explainer_path, 'rb') as file:
+                    explainer = pickle.load(file)
+            except Exception as pickle_error:
+                raise RuntimeError(
+                    f"No se pudo cargar el explicador con joblib ({joblib_error}) "
+                    f"ni con pickle ({pickle_error})."
+                )
+
+        # Validar que sea un explainer válido
+        if not hasattr(explainer, "shap_values"):
+            raise TypeError("El objeto cargado no parece ser un explainer SHAP válido (falta 'shap_values').")
+
+        return explainer
+
     def normalize(self, values: list) -> list:
         """
         Normaliza las variables dinámicas usando constantes.
         values: lista de 9 valores correspondientes a dynamic_variables
         """
         import pandas as pd
-        df = pd.DataFrame([values], columns=dynamic_variables)
+        df = pd.DataFrame([values], columns=vars)
         df = (df - NORMALIZATION_MEAN) / NORMALIZATION_STD
 
         return df.values.flatten().tolist()

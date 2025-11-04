@@ -5,7 +5,7 @@ import io
 import csv
 import math
 from datetime import datetime, date
-from sqlalchemy import asc, desc    
+from sqlalchemy import asc, desc, or_    
 from sqlalchemy.orm import Session
 from app.services.PredictorAI import PredictorAI
 from app.services.CalculadoraPuntaje import CalculadoraPuntaje
@@ -69,6 +69,7 @@ class PriorityService:
             periodos.append(
                 {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
             )
+            print(query[i].id)
             
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
@@ -79,12 +80,19 @@ class PriorityService:
                 PeriodoEspera.id == p["periodo_id"]
             ).update({"posicion_lista": periodos.index(p) + 1})
             self.db.commit()
-
             if p["periodo_id"] == periodo_id:
                 pos = periodos.index(p) + 1
-            
-        print(periodos)
+        
+        print(f"Cantidad de periodos: {len(periodos)}")
         return pos
+
+    def interpretar_puntaje(self, periodo_id: Optional[int]) -> dict:
+        predictor = PredictorAI(self.db)
+        explainer = predictor.load_explainer('modelo-ai/SHAP-explainer.pkl')
+
+        SHAP_values = predictor.explain(periodo_id, explainer)
+
+        return SHAP_values
 
 
     def actualizar_lista_priorizada(self, periodo_id: Optional[int] = None) -> None:
@@ -101,9 +109,9 @@ class PriorityService:
             periodos.append(
                 {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
             )
+            print(query[i].id, dinamico)
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
-        print(periodos)
 
         pos = None
         for p in periodos:
@@ -114,22 +122,39 @@ class PriorityService:
 
             if p["periodo_id"] == periodo_id:
                 pos = periodos.index(p) + 1
-
+        print(f"Cantidad de periodos: {len(periodos)}")
         return pos
 
 
     def get_priority_list(self, page: int, limit: int, filters: dict) -> list[dict]:
         query = self.db.query(PeriodoEspera).join(PeriodoEspera.paciente)
         query = query.filter(
-            PeriodoEspera.active == True, PeriodoEspera.posicion_lista != None
+            PeriodoEspera.active == True,
+            PeriodoEspera.posicion_lista != None
         )
+
+        # 👩‍⚕️ Si el usuario es médico, filtra por sus periodos
         if self.user is not None and self.user.rol == ROLES.MEDICO:
             query = query.join(PeriodoEspera.medico_periodos)
             query = query.filter(MedicoPeriodoEspera.medico_id == self.user.id)
+
+        # 🔍 Nuevo filtro de búsqueda global (nombre o RUT del paciente)
+        if filters.get("search"):
+            search_term = f"%{filters['search']}%"
+            query = query.filter(
+                or_(
+                    Paciente.nombre.ilike(search_term),
+                    Paciente.rut.ilike(search_term)
+                )
+            )
+
+        # Ordenamiento
         query = query.order_by(asc(PeriodoEspera.posicion_lista))
 
+        # Paginación
         skip = (page - 1) * limit
-        total_pages = math.ceil(query.count() / limit) if limit else 1
+        total_count = query.count()
+        total_pages = math.ceil(total_count / limit) if limit else 1
         current_page = (skip // limit) + 1 if limit else 1
 
         lista = []
@@ -143,7 +168,7 @@ class PriorityService:
             )
 
             lista.append(
-                {   
+                {
                     "id": paciente.id,
                     "posicion": periodo.posicion_lista,
                     "periodo_id": periodo.id,
@@ -152,27 +177,25 @@ class PriorityService:
                     "rut": paciente.rut,
                     "fecha_ingreso": periodo.fecha_inicio_espera,
                     "tiempo_espera": int(
-                        (
-                            datetime.now().date() - periodo.fecha_inicio_espera.date()
-                        ).days
+                        (datetime.now().date() - periodo.fecha_inicio_espera.date()).days
                     ),
                     "tiempo_maximo_espera": int(
                         (info_clinica.plazo_maximo_cirugia - date.today()).days
                     ),
                     "vulnerabilidad": (
-                        date.today() - periodo.fecha_inicio_espera.date()
-                    ).days
-                    / (
-                        info_clinica.plazo_maximo_cirugia
-                        - periodo.fecha_inicio_espera.date()
-                    ).days,
-                    "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date())
+                        (date.today() - periodo.fecha_inicio_espera.date()).days
+                        / (
+                            info_clinica.plazo_maximo_cirugia
+                            - periodo.fecha_inicio_espera.date()
+                        ).days
+                    ),
+                    "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date()),
                 }
             )
 
         return {
             "data": lista,
-            "total": query.count(),
+            "total": total_count,
             "limit": limit,
             "current_page": current_page,
             "total_pages": total_pages,
