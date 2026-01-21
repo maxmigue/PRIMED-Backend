@@ -19,13 +19,25 @@ async def get_diagnostic(db: Session = Depends(get_db), user: Usuario = Depends(
 async def get_diagnostic_by_pacient(paciente_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return DiagnosticService(db).get_diagnostic_by_pacient_id(paciente_id)
 
+@router.get("/periodo/{periodo_id}")
+async def get_diagnostic_by_periodo(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return DiagnosticService(db).get_diagnostic_by_periodo_id(periodo_id)
+
 @router.get("/detalle/paciente/{paciente_id}")
 async def get_detail_diagnostic_by_pacient(paciente_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return DiagnosticService(db).get_detail_diagnostic_by_pacient_id(paciente_id)
 
+@router.get("/detalle/periodo/{periodo_id}")
+async def get_detail_diagnostic_by_periodo(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return DiagnosticService(db).get_detail_diagnostic_by_periodo_id(periodo_id)
+
 @router.put("/paciente/{paciente_id}")
 async def update_diagnostic_by_pacient(paciente_id: int, diagnosticos: UpdateDiagnosticoRequest, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     return DiagnosticService(db).update_diagnostic_by_pacient_id(paciente_id, diagnosticos)
+
+@router.put("/periodo/{periodo_id}")
+async def update_diagnostic_by_periodo(periodo_id: int, diagnosticos: UpdateDiagnosticoRequest, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
+    return DiagnosticService(db).update_diagnostic_by_periodo_id(periodo_id, diagnosticos)
 
 @router.post("/create")
 async def create_diagnostic(diagnostico: DiagnosticCreate, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):

@@ -44,6 +44,9 @@ class DiagnosticService:
         periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.paciente_id == paciente_id, PeriodoEspera.active == True).first()
         return periodo.detalle
 
+    def get_detail_diagnostic_by_periodo_id(self, periodo_id: int):
+        periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
+        return periodo.detalle if periodo else ""
 
     def get_diagnostic_by_pacient_id(self, paciente_id: int):
         periodo = (
@@ -61,6 +64,14 @@ class DiagnosticService:
         diagnostico_ids = [diag.diagnostico_id for diag in diagnosticos]
         return diagnostico_ids
 
+    def get_diagnostic_by_periodo_id(self, periodo_id: int):
+        diagnosticos = (
+            self.db.query(DetalleDiagnostico)
+            .filter(DetalleDiagnostico.periodo_espera_id == periodo_id)
+            .all()
+        )
+        diagnostico_ids = [diag.diagnostico_id for diag in diagnosticos]
+        return diagnostico_ids
 
     def update_diagnostic_by_pacient_id(self, paciente_id: int, diagnosticos: UpdateDiagnosticoRequest):
         periodo = (
@@ -78,6 +89,33 @@ class DiagnosticService:
 
         nuevos_detalles = [
             DetalleDiagnostico(diagnostico_id=diag_id, periodo_espera_id=periodo.id)
+            for diag_id in diagnosticos.diagnosticos
+        ]
+        self.db.add_all(nuevos_detalles)
+        self.db.commit()
+    
+        return
+
+    def update_diagnostic_by_periodo_id(self, periodo_id: int, diagnosticos: UpdateDiagnosticoRequest):
+        periodo = (
+            self.db.query(PeriodoEspera)
+            .filter(PeriodoEspera.id == periodo_id)
+            .first()
+        )
+        
+        if not periodo:
+            raise ValueError(f"No se encontró el periodo con ID {periodo_id}")
+        
+        periodo.detalle = diagnosticos.detalle
+
+        # Eliminar diagnósticos anteriores del periodo
+        self.db.query(DetalleDiagnostico).filter(
+            DetalleDiagnostico.periodo_espera_id == periodo_id
+        ).delete(synchronize_session=False)
+
+        # Agregar nuevos diagnósticos
+        nuevos_detalles = [
+            DetalleDiagnostico(diagnostico_id=diag_id, periodo_espera_id=periodo_id)
             for diag_id in diagnosticos.diagnosticos
         ]
         self.db.add_all(nuevos_detalles)

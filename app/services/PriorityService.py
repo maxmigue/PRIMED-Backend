@@ -26,6 +26,7 @@ from app.utils.utilities import Utilities
 from typing import Optional
 from app.const.const import ROLES
 from sqlalchemy import cast, Date
+from app.schemas.diagnostic import ShapExplanationResponse
 
 
 class PriorityService:
@@ -39,14 +40,78 @@ class PriorityService:
         periodo: PeriodoEspera = (
             self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
         )
+        
+        if not periodo:
+            raise ValueError(f"No se encontró el periodo con ID {periodo_id}")
+
+        # Validar que exista información médica
+        info_medica = (
+            self.db.query(InformacionMedica)
+            .filter(InformacionMedica.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionMedica.fecha_creacion))
+            .first()
+        )
+        
+        if not info_medica:
+            raise ValueError(
+                f"El periodo {periodo_id} no tiene información médica registrada. "
+                "Por favor, complete la información médica antes de priorizar."
+            )
+        
+        if not info_medica.plazo_maximo_cirugia:
+            raise ValueError(
+                f"El periodo {periodo_id} no tiene plazo máximo de cirugía definido. "
+                "Por favor, complete este campo en la información médica."
+            )
+        
+        # Validar que exista información psicosocial
+        info_psicosocial = (
+            self.db.query(InformacionPsicosocial)
+            .filter(InformacionPsicosocial.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionPsicosocial.fecha_creacion))
+            .first()
+        )
+        
+        if not info_psicosocial:
+            raise ValueError(
+                f"El periodo {periodo_id} no tiene información psicosocial registrada. "
+                "Por favor, complete la información psicosocial antes de priorizar."
+            )
+        
+        # Validar que existan diagnósticos
+        diagnosticos = (
+            self.db.query(DetalleDiagnostico)
+            .filter(DetalleDiagnostico.periodo_espera_id == periodo_id)
+            .all()
+        )
+        
+        if not diagnosticos:
+            raise ValueError(
+                f"El periodo {periodo_id} no tiene diagnósticos registrados. "
+                "Por favor, agregue al menos un diagnóstico antes de priorizar."
+            )
 
         puntaje = CalculadoraPuntaje(self.db).static_score(periodo_id)
+        
+        if puntaje is None:
+            raise ValueError(
+                f"No se pudo calcular el puntaje estático para el periodo {periodo_id}. "
+                "Verifique que toda la información esté completa."
+            )
+        
         periodo.ingreso_score = puntaje
 
         self.db.commit()
         self.db.refresh(periodo)
 
-        return int(math.ceil(self.actualizar_lista_priorizada(periodo_id) / 10))
+        posicion = self.actualizar_lista_priorizada(periodo_id)
+        
+        if posicion is None:
+            raise ValueError(
+                f"No se pudo actualizar la lista priorizada para el periodo {periodo_id}."
+            )
+        
+        return int(math.ceil(posicion / 10))
     
     def actualizar_lista_prediccion(self, periodo_id: Optional[int] = None) -> None:
         query = self.db.query(PeriodoEspera)
@@ -109,7 +174,7 @@ class PriorityService:
             periodos.append(
                 {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
             )
-            print(query[i].id, dinamico)
+            #print(query[i].id, query[i].ingreso_score)
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
 
@@ -138,13 +203,14 @@ class PriorityService:
             query = query.join(PeriodoEspera.medico_periodos)
             query = query.filter(MedicoPeriodoEspera.medico_id == self.user.id)
 
-        # 🔍 Nuevo filtro de búsqueda global (nombre o RUT del paciente)
+        # 🔍 Filtro de búsqueda global (nombre, RUT o ficha clínica del paciente)
         if filters.get("search"):
             search_term = f"%{filters['search']}%"
             query = query.filter(
                 or_(
                     Paciente.nombre.ilike(search_term),
-                    Paciente.rut.ilike(search_term)
+                    Paciente.rut.ilike(search_term),
+                    Paciente.ficha_clinica.ilike(search_term)
                 )
             )
 
@@ -325,10 +391,24 @@ class PriorityService:
         return diagnosticos, patologias, equipo, insumo, periodo.detalle
 
 
-    def get_surgeries_programmed(self, skip: int, limit: int) -> list[Cirugia]:
-        l = self.db.query(Cirugia).filter(Cirugia.estado_cirugia == "Programado")
+    def get_surgeries_programmed(self, skip: int, limit: int, search: Optional[str] = None) -> list[Cirugia]:
+        l = self.db.query(Cirugia).join(Cirugia.periodo_espera).join(PeriodoEspera.paciente)
+        l = l.filter(Cirugia.estado_cirugia == "Programado")
+        
         if self.user is not None and self.user.rol == ROLES.MEDICO:
-            l = l.join(Cirugia.periodo_espera).join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera == self.user.id)
+            l = l.join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera.medico_id == self.user.id)
+        
+        # 🔍 Filtro de búsqueda
+        if search:
+            search_term = f"%{search}%"
+            l = l.filter(
+                or_(
+                    Paciente.nombre.ilike(search_term),
+                    Paciente.rut.ilike(search_term),
+                    Paciente.ficha_clinica.ilike(search_term)
+                )
+            )
+        
         l = l.order_by(asc(Cirugia.fecha_programada))
         total = l.count()
         resultados = l.offset(skip).limit(limit).all()
@@ -336,8 +416,8 @@ class PriorityService:
         return resultados, total
 
 
-    def getSelectedPacient(self, skip: int, limit: int):
-        cirugias, total = self.get_surgeries_programmed(skip, limit)
+    def getSelectedPacient(self, skip: int, limit: int, search: Optional[str] = None):
+        cirugias, total = self.get_surgeries_programmed(skip, limit, search)
 
         response = []
 
@@ -402,11 +482,25 @@ class PriorityService:
         return response, total
 
 
-    def get_surgeries_cancelled(self, skip: int, limit: int) -> list[Cirugia]:
-        lista = self.db.query(PeriodoEspera)
+    def get_surgeries_cancelled(self, skip: int, limit: int, search: Optional[str] = None) -> list[Cirugia]:
+        lista = self.db.query(PeriodoEspera).join(PeriodoEspera.paciente)
+        
         if self.user is not None and self.user.rol == ROLES.MEDICO:
-            lista = lista.join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera == self.user.id)
+            lista = lista.join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera.medico_id == self.user.id)
+        
         lista = lista.filter(PeriodoEspera.causal != None)
+        
+        # 🔍 Filtro de búsqueda
+        if search:
+            search_term = f"%{search}%"
+            lista = lista.filter(
+                or_(
+                    Paciente.nombre.ilike(search_term),
+                    Paciente.rut.ilike(search_term),
+                    Paciente.ficha_clinica.ilike(search_term)
+                )
+            )
+        
         lista = lista.order_by(desc(PeriodoEspera.fecha_salida))
         total = lista.count()
         resultados = lista.offset(skip).limit(limit).all()
@@ -414,8 +508,8 @@ class PriorityService:
         return resultados, total
 
 
-    def getEliminatedPacient(self, skip: int, limit: int):
-        periodos, total = self.get_surgeries_cancelled(skip, limit)
+    def getEliminatedPacient(self, skip: int, limit: int, search: Optional[str] = None):
+        periodos, total = self.get_surgeries_cancelled(skip, limit, search)
 
         response = []
 
@@ -443,4 +537,51 @@ class PriorityService:
             )
 
         return response, total
+
+    def obtener_periodos_diagnosticos_paciente(self, paciente_id: int):
+        """
+        Obtiene todos los periodos activos del paciente con sus diagnósticos y posiciones en la lista.
+        Retorna una lista con el formato:
+        [
+            {
+                "periodo_id": int,
+                "posicion_lista": int,
+                "diagnosticos": ["nombre1", "nombre2", ...],
+                "detalle": str
+            }
+        ]
+        """
+        periodos = (
+            self.db.query(PeriodoEspera)
+            .filter(
+                PeriodoEspera.paciente_id == paciente_id,
+                PeriodoEspera.active == True,
+                PeriodoEspera.posicion_lista != None
+            )
+            .order_by(asc(PeriodoEspera.posicion_lista))
+            .all()
+        )
+
+        resultado = []
+        for periodo in periodos:
+            # Obtener diagnósticos del periodo
+            detalles_diagnosticos = (
+                self.db.query(DetalleDiagnostico)
+                .filter(DetalleDiagnostico.periodo_espera_id == periodo.id)
+                .all()
+            )
+            
+            diagnosticos = [
+                detalle.diagnostico.nombre.title() 
+                for detalle in detalles_diagnosticos
+            ]
+
+            resultado.append({
+                "periodo_id": periodo.id,
+                "posicion_lista": periodo.posicion_lista,
+                "diagnosticos": diagnosticos,
+                "detalle": periodo.detalle
+            })
+
+        return resultado
 

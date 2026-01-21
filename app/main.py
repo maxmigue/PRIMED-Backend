@@ -3,6 +3,7 @@
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from contextlib import asynccontextmanager
 from app.routers import (
     auth,
     pacient,
@@ -19,12 +20,34 @@ from app.routers import (
 )
 from dotenv import load_dotenv
 from app.init_user import create_initial_user
+from app.services.PredictorAI import PredictorAI
+from app.database import SessionLocal
 
 create_initial_user()
 
 load_dotenv()
 
-app = FastAPI()
+# 🔹 Contexto de ciclo de vida de la aplicación
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Maneja el ciclo de vida de la aplicación: startup y shutdown"""
+    # Startup: Cargar modelo ML al iniciar el servidor
+    try:
+        db = SessionLocal()
+        predictor = PredictorAI(db)
+        app.state.ml_model = predictor.load_model("modelo-ai/optimized_lgbm_model.txt")
+        db.close()
+        print("✅ Modelo ML cargado exitosamente")
+    except Exception as e:
+        print(f"⚠️ Error al cargar modelo ML: {e}")
+        app.state.ml_model = None
+    
+    yield  # Aquí la aplicación está corriendo
+    
+    # Shutdown: Limpiar recursos si es necesario
+    print("🔄 Cerrando aplicación...")
+
+app = FastAPI(lifespan=lifespan)
 
 origins = [
     "http://localhost:3000",

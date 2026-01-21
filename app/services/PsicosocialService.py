@@ -13,7 +13,8 @@ class PsicosocialService:
         self.db = db
 
     def get_psicosocial_by_pacient_id(self, paciente_id: int):
-        return (
+        # Buscar la información psicosocial más reciente de cualquier periodo activo
+        result = (
             self.db.query(InformacionPsicosocial)
             .join(InformacionPsicosocial.periodo_espera)
             .filter(
@@ -23,6 +24,18 @@ class PsicosocialService:
             .order_by(desc(InformacionPsicosocial.fecha_creacion))
             .first()
         )
+        
+        # Si no hay información en periodos activos, buscar en todos los periodos
+        if not result:
+            result = (
+                self.db.query(InformacionPsicosocial)
+                .join(InformacionPsicosocial.periodo_espera)
+                .filter(PeriodoEspera.paciente_id == paciente_id)
+                .order_by(desc(InformacionPsicosocial.fecha_creacion))
+                .first()
+            )
+        
+        return result
 
     def create_psicosocial(
         self,
