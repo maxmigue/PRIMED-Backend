@@ -31,21 +31,32 @@ load_dotenv()
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     """Maneja el ciclo de vida de la aplicación: startup y shutdown"""
-    # Startup: Cargar modelo ML al iniciar el servidor
+    # Startup: Cargar modelos ML al iniciar el servidor
+    print("🚀 Iniciando carga de modelos ML...")
     try:
         db = SessionLocal()
         predictor = PredictorAI(db)
+        
+        # Cargar modelo de predicción
         app.state.ml_model = predictor.load_model("modelo-ai/optimized_lgbm_model.txt")
+        print("✅ Modelo de predicción cargado exitosamente")
+        
+        # Cargar explainer SHAP
+        app.state.shap_explainer = predictor.load_explainer("modelo-ai/SHAP-explainer.pkl")
+        print("✅ Explainer SHAP cargado exitosamente")
+        
         db.close()
-        print("✅ Modelo ML cargado exitosamente")
     except Exception as e:
-        print(f"⚠️ Error al cargar modelo ML: {e}")
+        print(f"⚠️ Error al cargar modelos ML: {e}")
         app.state.ml_model = None
+        app.state.shap_explainer = None
     
     yield  # Aquí la aplicación está corriendo
     
     # Shutdown: Limpiar recursos si es necesario
     print("🔄 Cerrando aplicación...")
+    app.state.ml_model = None
+    app.state.shap_explainer = None
 
 app = FastAPI(lifespan=lifespan)
 

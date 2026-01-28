@@ -113,7 +113,7 @@ class PriorityService:
         
         return int(math.ceil(posicion / 10))
     
-    def actualizar_lista_prediccion(self, periodo_id: Optional[int] = None) -> None:
+    def actualizar_lista_prediccion(self, periodo_id: Optional[int] = None, app_state = None) -> None:
         query = self.db.query(PeriodoEspera)
 
         query = query.filter(
@@ -122,8 +122,12 @@ class PriorityService:
 
         predictor = PredictorAI(self.db)
 
-        # Cargar el modelo de IA una vez
-        modelo = predictor.load_model('modelo-ai/optimized_lgbm_model.txt')
+        # Usar modelo global si está disponible
+        if app_state and hasattr(app_state, 'ml_model') and app_state.ml_model is not None:
+            modelo = app_state.ml_model
+        else:
+            # Fallback: cargar modelo si no está disponible
+            modelo = predictor.load_model('modelo-ai/optimized_lgbm_model.txt')
 
         periodos = []
         for i in range(len(query)):
@@ -148,12 +152,17 @@ class PriorityService:
             if p["periodo_id"] == periodo_id:
                 pos = periodos.index(p) + 1
         
-        print(f"Cantidad de periodos: {len(periodos)}")
         return pos
 
-    def interpretar_puntaje(self, periodo_id: Optional[int]) -> dict:
+    def interpretar_puntaje(self, periodo_id: Optional[int], app_state = None) -> dict:
         predictor = PredictorAI(self.db)
-        explainer = predictor.load_explainer('modelo-ai/SHAP-explainer.pkl')
+        
+        # Usar explainer global si está disponible
+        if app_state and hasattr(app_state, 'shap_explainer') and app_state.shap_explainer is not None:
+            explainer = app_state.shap_explainer
+        else:
+            # Fallback: cargar explainer si no está disponible
+            explainer = predictor.load_explainer('modelo-ai/SHAP-explainer.pkl')
 
         SHAP_values = predictor.explain(periodo_id, explainer)
 
@@ -172,9 +181,8 @@ class PriorityService:
                 query[i].id, date.today()
             )
             periodos.append(
-                {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
+                {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}                
             )
-            #print(query[i].id, query[i].ingreso_score)
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
 
@@ -187,7 +195,6 @@ class PriorityService:
 
             if p["periodo_id"] == periodo_id:
                 pos = periodos.index(p) + 1
-        print(f"Cantidad de periodos: {len(periodos)}")
         return pos
 
 
@@ -198,12 +205,10 @@ class PriorityService:
             PeriodoEspera.posicion_lista != None
         )
 
-        # 👩‍⚕️ Si el usuario es médico, filtra por sus periodos
         if self.user is not None and self.user.rol == ROLES.MEDICO:
             query = query.join(PeriodoEspera.medico_periodos)
             query = query.filter(MedicoPeriodoEspera.medico_id == self.user.id)
 
-        # 🔍 Filtro de búsqueda global (nombre, RUT o ficha clínica del paciente)
         if filters.get("search"):
             search_term = f"%{filters['search']}%"
             query = query.filter(

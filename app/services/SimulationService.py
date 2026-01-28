@@ -4,15 +4,110 @@ import numpy as np
 import calendar
 from dateutil.relativedelta import relativedelta
 from sqlalchemy.orm import Session
+from sqlalchemy import desc
 
 from app.services.PredictorAI import PredictorAI
 from app.services.CalculadoraPuntaje import CalculadoraPuntaje
-from app.models import PeriodoEspera
+from app.models import PeriodoEspera, InformacionMedica, InformacionPsicosocial, DetalleDiagnostico, DetallePacientePatologia
+from app.const.const import comorbilityConstant
 
 
 class SimulationService:
     def __init__(self, db: Session) -> None:
         self.db = db
+
+    def _obtener_datos_periodo(self, periodo_id: int):
+        """
+        Obtiene todos los datos necesarios del periodo en una sola operación.
+        Retorna un diccionario con toda la información necesaria para calcular puntajes.
+        """
+        # Obtener periodo
+        periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
+        if not periodo:
+            return None
+        
+        # Obtener información médica
+        m_info = (
+            self.db.query(InformacionMedica)
+            .filter(InformacionMedica.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionMedica.fecha_creacion))
+            .first()
+        )
+        if not m_info:
+            return None
+        
+        # Obtener información psicosocial
+        p_info = (
+            self.db.query(InformacionPsicosocial)
+            .filter(InformacionPsicosocial.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionPsicosocial.fecha_creacion))
+            .first()
+        )
+        if not p_info:
+            return None
+        
+        # Obtener diagnósticos
+        detalle_diagnosticos = (
+            self.db.query(DetalleDiagnostico)
+            .filter(DetalleDiagnostico.periodo_espera_id == periodo_id)
+            .order_by(desc(DetalleDiagnostico.fecha_creacion))
+            .all()
+        )
+        diagnosticos = [d.diagnostico for d in detalle_diagnosticos]
+        if not diagnosticos:
+            return None
+        
+        # Contar comorbilidades
+        comorbilidades = (
+            self.db.query(DetallePacientePatologia)
+            .filter(DetallePacientePatologia.periodo_espera_id == periodo_id)
+            .count()
+        )
+        
+        return {
+            "periodo": periodo,
+            "info_medica": m_info,
+            "info_psicosocial": p_info,
+            "diagnosticos": diagnosticos,
+            "num_comorbilidades": comorbilidades,
+            "fecha_inicio": periodo.fecha_inicio_espera.date(),
+            "ingreso_score": periodo.ingreso_score or 0.0
+        }
+
+    def _calcular_puntaje_dinamico_optimizado(self, datos_periodo: dict, fecha_calculo: date, calculadora: CalculadoraPuntaje) -> float:
+        """
+        Calcula el puntaje dinámico usando datos pre-cargados en memoria.
+        No realiza consultas a la BD, usa solo los datos ya obtenidos.
+        """
+        m_info = datos_periodo["info_medica"]
+        p_info = datos_periodo["info_psicosocial"]
+        fecha_inicio = datos_periodo["fecha_inicio"]
+        diagnosticos = datos_periodo["diagnosticos"]
+        comorbilidades = datos_periodo["num_comorbilidades"]
+        
+        # Calcular vulnerabilidad
+        priorization = calculadora.vulneability(
+            fecha_inicio,
+            fecha_calculo,
+            m_info.plazo_maximo_cirugia,
+            m_info.urgencia_relativa,
+        )
+        
+        # Calcular puntajes dinámicos
+        p_din_clin = calculadora.score_dinamico_clinico(m_info, fecha_calculo, fecha_inicio)
+        p_din_psico = calculadora.score_dinamico_psicosocial(p_info, fecha_calculo, fecha_inicio)
+        
+        # Calcular puntaje dinámico total
+        dynamic_score = (
+            p_din_clin
+            + p_din_psico
+            + calculadora.riesgo_diagnostico(diagnosticos)
+            * calculadora.peso_dinamico(fecha_calculo, fecha_inicio, "diag")
+            + comorbilityConstant(comorbilidades)
+            * calculadora.peso_dinamico(fecha_calculo, fecha_inicio, "com")
+        ) * priorization
+        
+        return dynamic_score
 
     def simular_evolucion(
         self,
@@ -24,12 +119,10 @@ class SimulationService:
         # 🔹 Inicializar CalculadoraPuntaje
         calculadora = CalculadoraPuntaje(self.db)
 
-        # 🔹 Obtener periodo y fecha de inicio
-        periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
-        if not periodo:
+        # 🔹 Obtener todos los datos del periodo UNA SOLA VEZ
+        datos_periodo = self._obtener_datos_periodo(periodo_id)
+        if not datos_periodo:
             return None
-            
-        fecha_inicio_espera = periodo.fecha_inicio_espera.date()
 
         # 🔹 Generar etiquetas de meses reales
         month_labels = []
@@ -48,7 +141,7 @@ class SimulationService:
             anio_corto = str(fecha_mes.year)[-2:]  # Últimos 2 dígitos del año
             month_labels.append(f"{mes_nombre}-{anio_corto}")
 
-        # 🔹 Calcular puntajes dinámicos mes a mes usando CalculadoraPuntaje
+        # 🔹 Calcular puntajes dinámicos mes a mes usando datos en memoria
         priorities = []
         simulated_total_scores = []
         
@@ -56,15 +149,11 @@ class SimulationService:
             # Calcular fecha para este mes
             current_date = date.today() + relativedelta(months=month)
             
-            # Calcular puntaje dinámico con CalculadoraPuntaje
-            dinamico = calculadora.dynamic_score(periodo_id, current_date)
+            # Calcular puntaje dinámico usando la función optimizada (sin consultas a BD)
+            dinamico = self._calcular_puntaje_dinamico_optimizado(datos_periodo, current_date, calculadora)
             
-            if dinamico is None:
-                # Si no hay datos, retornar None
-                return None
-            
-            # Obtener puntaje estático (ingreso_score)
-            estatico = periodo.ingreso_score or 0.0
+            # Obtener puntaje estático
+            estatico = datos_periodo["ingreso_score"]
             
             # Puntaje total
             total_score = dinamico + estatico

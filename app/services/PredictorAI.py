@@ -87,54 +87,37 @@ class PredictorAI:
         if X_normalized is None:
             return None
 
-        # ✅ NUEVO: Obtener valores REALES (sin normalizar) para mostrar en frontend
+        # Obtener valores REALES (sin normalizar) para mostrar en frontend
         X_real = self.get_real_values(periodo_id, current_date)
         if X_real is None:
             return None
-
-        print(f"🔍 Tipo de X_normalized: {type(X_normalized)}, Shape: {X_normalized.shape}")
-        print(f"🔍 Valores normalizados: {X_normalized}")
-        print(f"🔍 Valores reales: {X_real}")
-
+        
         # Obtener los valores SHAP usando datos normalizados
         shap_values = explainer.shap_values(X_normalized)
-        
-        print(f"🔍 Tipo de shap_values: {type(shap_values)}")
-        
-        if isinstance(shap_values, np.ndarray):
-            print(f"🔍 Shape de shap_values: {shap_values.shape}")
 
-        # ✅ Convertir SHAP values a lista nativa (array 1D)
+        # Convertir SHAP values a lista nativa (array 1D)
         if isinstance(shap_values, list):
             shap_values_flat = [float(val) for val in shap_values[0]]
         else:
             shap_values_flat = [float(val) for val in shap_values.flatten()]
 
-        print(f"🔍 shap_values_flat: {shap_values_flat}")
 
-        # ✅ Usar valores REALES para X_list (no los normalizados)
-        X_list = X_real  # Ya es una lista de valores reales
+        # Usar valores REALES para X_list (no los normalizados)
+        X_list = X_real  
         
-        # Aproximar valores a entero donde tenga sentido (solo Diag puede ser decimal en índice 10)
+        # Aproximar valores a entero donde tenga sentido
         X_list = [round(x) if i != 10 else x for i, x in enumerate(X_list)]
         
-        # ✅ Construir diccionarios feature -> valor
+        # Construir diccionarios feature -> valor
         shap_dict = {feature: shap_val for feature, shap_val in zip(vars, shap_values_flat)}
         X_dict = {feature: x_val for feature, x_val in zip(vars, X_list)}
         
-        # ✅ Construir el diccionario con estructura de diccionarios
+        # Construir el diccionario con estructura de diccionarios
         result = {
             "features": vars,          # Lista de nombres de variables
             "shap_values": shap_dict,  # Dict: {feature: shap_value}
             "X": X_dict                # Dict: {feature: VALOR_REAL}
         }
-
-        print("=== EXPLAIN OUTPUT ===")
-        print(f"Features: {len(result['features'])} variables")
-        print(f"SHAP values: {len(result['shap_values'])} features")
-        print(f"X values (REALES): {len(result['X'])} features")
-        print(f"Sample SHAP: {list(result['shap_values'].items())[:5]}")
-        print(f"Sample X: {list(result['X'].items())[:5]}")
 
         return result
     
@@ -243,20 +226,12 @@ class PredictorAI:
         # Obtener información médica
         medical_info = self.db.query(InformacionMedica).filter(InformacionMedica.periodo_espera_id == periodo_id).order_by(desc(InformacionMedica.fecha_creacion)).first()
         if medical_info is None:
-            print(f"❌ No se encontró información médica para periodo_id={periodo_id}")
             return
-
-        
-        
-        print(f"✅ InformacionMedica encontrada: {medical_info.id}")
         
         # Obtener información psicosocial
         psicosocial_info = self.db.query(InformacionPsicosocial).filter(InformacionPsicosocial.periodo_espera_id == periodo_id).order_by(desc(InformacionPsicosocial.fecha_creacion)).first()
         if psicosocial_info is None:
-            print(f"❌ No se encontró información psicosocial para periodo_id={periodo_id}")
             return
-        
-        print(f"✅ InformacionPsicosocial encontrada: {psicosocial_info.id}")
         
         # Obtener el conteo de otras patologías (Opat)
         opat_count = (
@@ -311,20 +286,8 @@ class PredictorAI:
             psicosocial_info.disminucion_habilidad_estudiar  # Dest
         ]
 
-        print(f"🔍 Dynamic values: {dynamic_values}")
-        print(f"🔍 t_maximo_espera: {t_maximo_espera}, tList: {tList}")
-        print(f"🔍 mejora_cirugia: {medical_info.mejora_cirugia}")
-        print(f"🔍 opat: {opat}, diag: {diag}")
-        print(f"🔍 necesita_cuidador: {psicosocial_info.necesita_cuidador}")
-        print(f"🔍 responsable_cuidado: {psicosocial_info.responsable_cuidado}")
-        print(f"🔍 residencia: {psicosocial_info.residencia}")
-        print(f"🔍 dificultad_traslado: {psicosocial_info.dificultad_traslado}")
-        print(f"🔍 cama_cuidado_critico: {medical_info.cama_cuidado_critico}")
-
         # Obtener valor original de Dtrab
         dtrab = psicosocial_info.disminucion_habilidad_trabajar  # 0, 1 o 2
-        print(f"🔍 dtrab: {dtrab}")
-
         
         # X ESTATICO
         X = [
@@ -366,7 +329,6 @@ class PredictorAI:
         ]
         """
 
-        print(f"📊 X values: {','.join(str(int(round(x))) for x in X)}")
         X = self.normalize(X)
 
         # Asegurar formato 2D

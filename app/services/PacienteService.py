@@ -591,6 +591,19 @@ class PacientService:
             )
             tiene_plazo_maximo = info_medica and info_medica.plazo_maximo_cirugia is not None
             
+            # Obtener diagnósticos del periodo
+            detalles_diagnosticos = (
+                self.db.query(DetalleDiagnostico)
+                .filter(DetalleDiagnostico.periodo_espera_id == pe.id)
+                .all()
+            )
+            
+            nombres_diagnosticos = [
+                detalle.diagnostico.nombre 
+                for detalle in detalles_diagnosticos 
+                if detalle.diagnostico
+            ]
+            
             resultado.append({
                 "id": pe.id,
                 "paciente_id": pe.paciente_id,
@@ -605,6 +618,7 @@ class PacientService:
                 "tiene_info_medica": tiene_info_medica and tiene_plazo_maximo,
                 "tiene_info_psicosocial": tiene_info_psicosocial,
                 "tiene_diagnosticos": tiene_diagnosticos,
+                "diagnosticos": nombres_diagnosticos,  # 👈 Nuevo campo
             })
         
         return resultado

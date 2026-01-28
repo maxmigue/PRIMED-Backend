@@ -1,8 +1,8 @@
 """Crear tablas iniciales
 
-Revision ID: 7b631f3483d6
+Revision ID: a9e10e1d1945
 Revises: 
-Create Date: 2025-08-10 22:44:51.718894
+Create Date: 2026-01-23 09:54:26.428314
 
 """
 from typing import Sequence, Union
@@ -12,7 +12,7 @@ import sqlalchemy as sa
 
 
 # revision identifiers, used by Alembic.
-revision: str = '7b631f3483d6'
+revision: str = 'a9e10e1d1945'
 down_revision: Union[str, None] = None
 branch_labels: Union[str, Sequence[str], None] = None
 depends_on: Union[str, Sequence[str], None] = None
@@ -29,13 +29,6 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_Causales_Eliminacion_id'), 'Causales_Eliminacion', ['id'], unique=False)
-    op.create_table('Diagnostico',
-    sa.Column('id', sa.Integer(), nullable=False),
-    sa.Column('nombre', sa.String(), nullable=False),
-    sa.Column('peso', sa.Float(), nullable=False),
-    sa.PrimaryKeyConstraint('id')
-    )
-    op.create_index(op.f('ix_Diagnostico_id'), 'Diagnostico', ['id'], unique=False)
     op.create_table('Paciente',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('nombre', sa.String(), nullable=False),
@@ -55,6 +48,13 @@ def upgrade() -> None:
     sa.PrimaryKeyConstraint('id')
     )
     op.create_index(op.f('ix_Patologia_id'), 'Patologia', ['id'], unique=False)
+    op.create_table('Tipo_Cirugia',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('codigo', sa.String(), nullable=True),
+    sa.Column('nombre', sa.String(), nullable=True),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_Tipo_Cirugia_id'), 'Tipo_Cirugia', ['id'], unique=False)
     op.create_table('Usuario',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('activo', sa.Boolean(), nullable=False),
@@ -71,6 +71,16 @@ def upgrade() -> None:
     sa.UniqueConstraint('rut')
     )
     op.create_index(op.f('ix_Usuario_id'), 'Usuario', ['id'], unique=False)
+    op.create_table('Diagnostico',
+    sa.Column('id', sa.Integer(), nullable=False),
+    sa.Column('codigo', sa.String(), nullable=True),
+    sa.Column('nombre', sa.String(), nullable=False),
+    sa.Column('peso', sa.Float(), nullable=False),
+    sa.Column('tipo_cirugia_id', sa.Integer(), nullable=True),
+    sa.ForeignKeyConstraint(['tipo_cirugia_id'], ['Tipo_Cirugia.id'], ),
+    sa.PrimaryKeyConstraint('id')
+    )
+    op.create_index(op.f('ix_Diagnostico_id'), 'Diagnostico', ['id'], unique=False)
     op.create_table('Periodo_Espera',
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('paciente_id', sa.Integer(), nullable=True),
@@ -80,6 +90,8 @@ def upgrade() -> None:
     sa.Column('fecha_inicio_espera', sa.DateTime(), nullable=True),
     sa.Column('fecha_fin_espera', sa.DateTime(), nullable=True),
     sa.Column('detalle', sa.Text(), nullable=True),
+    sa.Column('causal', sa.String(), nullable=True),
+    sa.Column('fecha_salida', sa.DateTime(), nullable=True),
     sa.ForeignKeyConstraint(['paciente_id'], ['Paciente.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -88,9 +100,7 @@ def upgrade() -> None:
     sa.Column('id', sa.Integer(), nullable=False),
     sa.Column('periodo_id', sa.Integer(), nullable=True),
     sa.Column('fecha_programada', sa.DateTime(), nullable=True),
-    sa.Column('fecha_salida', sa.DateTime(), nullable=True),
     sa.Column('estado_cirugia', sa.String(), nullable=False),
-    sa.Column('observaciones', sa.String(), nullable=True),
     sa.ForeignKeyConstraint(['periodo_id'], ['Periodo_Espera.id'], ),
     sa.PrimaryKeyConstraint('id')
     )
@@ -156,6 +166,7 @@ def upgrade() -> None:
     sa.Column('periodo_espera_id', sa.Integer(), nullable=True),
     sa.Column('medico_id', sa.Integer(), nullable=True),
     sa.Column('fecha_asignacion', sa.DateTime(), nullable=True),
+    sa.Column('activo', sa.Boolean(), nullable=True),
     sa.ForeignKeyConstraint(['medico_id'], ['Usuario.id'], ),
     sa.ForeignKeyConstraint(['periodo_espera_id'], ['Periodo_Espera.id'], ),
     sa.PrimaryKeyConstraint('id')
@@ -181,14 +192,16 @@ def downgrade() -> None:
     op.drop_table('Cirugia')
     op.drop_index(op.f('ix_Periodo_Espera_id'), table_name='Periodo_Espera')
     op.drop_table('Periodo_Espera')
+    op.drop_index(op.f('ix_Diagnostico_id'), table_name='Diagnostico')
+    op.drop_table('Diagnostico')
     op.drop_index(op.f('ix_Usuario_id'), table_name='Usuario')
     op.drop_table('Usuario')
+    op.drop_index(op.f('ix_Tipo_Cirugia_id'), table_name='Tipo_Cirugia')
+    op.drop_table('Tipo_Cirugia')
     op.drop_index(op.f('ix_Patologia_id'), table_name='Patologia')
     op.drop_table('Patologia')
     op.drop_index(op.f('ix_Paciente_id'), table_name='Paciente')
     op.drop_table('Paciente')
-    op.drop_index(op.f('ix_Diagnostico_id'), table_name='Diagnostico')
-    op.drop_table('Diagnostico')
     op.drop_index(op.f('ix_Causales_Eliminacion_id'), table_name='Causales_Eliminacion')
     op.drop_table('Causales_Eliminacion')
     # ### end Alembic commands ###

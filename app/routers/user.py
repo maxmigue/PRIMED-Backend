@@ -124,7 +124,11 @@ def listar_medicos_labels(db: Session = Depends(get_db)):
 
 
 @router.post("/create")
-async def crear_usuario(usuario: UsuarioCreate, db: Session = Depends(require_role(Rol.admin, Rol.jefe_otorrinolaringologia, Rol.medico, Rol.enfermero_a))):
+async def crear_usuario(
+    usuario: UsuarioCreate,
+    db: Session = Depends(get_db),
+    _: Usuario = Depends(require_role(Rol.admin, Rol.jefe_otorrinolaringologia, Rol.medico, Rol.enfermero_a))
+):
     return await UsuarioService(db).crear_usuario(usuario)
 
 

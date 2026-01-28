@@ -2,16 +2,157 @@ from datetime import date
 import calendar
 import pandas as pd
 from sqlalchemy.orm import Session
+from sqlalchemy import desc
 from dateutil.relativedelta import relativedelta
+from copy import deepcopy
 
 from app.services.PredictorAI import PredictorAI
 from app.services.CalculadoraPuntaje import CalculadoraPuntaje
-from app.models import PeriodoEspera, InformacionMedica
+from app.models import PeriodoEspera, InformacionMedica, InformacionPsicosocial, DetalleDiagnostico, DetallePacientePatologia
+from app.const.const import comorbilityConstant
 
 
 class WorstScenarioService:
     def __init__(self, db: Session) -> None:
         self.db = db
+
+    def _obtener_datos_periodo_peor_escenario(self, periodo_id: int):
+        """
+        Obtiene todos los datos necesarios del periodo en una sola operación.
+        Similar a SimulationService pero incluye la lógica de peor escenario.
+        """
+        # Obtener periodo
+        periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
+        if not periodo:
+            return None
+        
+        # Obtener información médica
+        m_info = (
+            self.db.query(InformacionMedica)
+            .filter(InformacionMedica.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionMedica.fecha_creacion))
+            .first()
+        )
+        if not m_info:
+            return None
+        
+        # Obtener información psicosocial
+        p_info = (
+            self.db.query(InformacionPsicosocial)
+            .filter(InformacionPsicosocial.periodo_espera_id == periodo_id)
+            .order_by(desc(InformacionPsicosocial.fecha_creacion))
+            .first()
+        )
+        if not p_info:
+            return None
+        
+        # Obtener diagnósticos
+        detalle_diagnosticos = (
+            self.db.query(DetalleDiagnostico)
+            .filter(DetalleDiagnostico.periodo_espera_id == periodo_id)
+            .order_by(desc(DetalleDiagnostico.fecha_creacion))
+            .all()
+        )
+        diagnosticos = [d.diagnostico for d in detalle_diagnosticos]
+        if not diagnosticos:
+            return None
+        
+        # Contar comorbilidades
+        comorbilidades = (
+            self.db.query(DetallePacientePatologia)
+            .filter(DetallePacientePatologia.periodo_espera_id == periodo_id)
+            .count()
+        )
+        
+        # Guardar valores originales de la información médica
+        valores_originales = {
+            "urgencia_relativa": m_info.urgencia_relativa,
+            "hallazgos_anormales": m_info.hallazgos_anormales,
+            "cama_cuidado_critico": m_info.cama_cuidado_critico,
+            "progresion_severidad": m_info.progresion_severidad,
+            "desarrollo_comorbilidades": m_info.desarrollo_comorbilidades,
+            "trastorno_sueno": m_info.trastorno_sueno,
+            "mejora_cirugia": m_info.mejora_cirugia,
+            "otras_limitaciones": m_info.otras_limitaciones,
+            "dolor_eva": m_info.dolor_eva,
+            "plazo_maximo_cirugia": m_info.plazo_maximo_cirugia
+        }
+        
+        return {
+            "periodo": periodo,
+            "info_medica": m_info,
+            "info_psicosocial": p_info,
+            "diagnosticos": diagnosticos,
+            "num_comorbilidades": comorbilidades,
+            "fecha_inicio": periodo.fecha_inicio_espera.date(),
+            "ingreso_score": periodo.ingreso_score or 0.0,
+            "valores_originales": valores_originales
+        }
+
+    def _calcular_puntaje_peor_escenario_optimizado(
+        self, 
+        datos_periodo: dict, 
+        fecha_calculo: date, 
+        calculadora: CalculadoraPuntaje,
+        aplicar_peor_escenario: bool = False
+    ) -> float:
+        """
+        Calcula el puntaje dinámico en el peor escenario usando datos pre-cargados.
+        No realiza consultas a la BD, modifica los datos en memoria.
+        """
+        m_info = datos_periodo["info_medica"]
+        p_info = datos_periodo["info_psicosocial"]
+        fecha_inicio = datos_periodo["fecha_inicio"]
+        diagnosticos = datos_periodo["diagnosticos"]
+        comorbilidades = datos_periodo["num_comorbilidades"]
+        
+        # Si es peor escenario, aplicar valores máximos temporalmente
+        if aplicar_peor_escenario:
+            MAX_VALUES = {
+                "urgencia_relativa": 10,
+                "hallazgos_anormales": 2,
+                "cama_cuidado_critico": True,
+                "progresion_severidad": 10,
+                "desarrollo_comorbilidades": 10,
+                "trastorno_sueno": 10,
+                "mejora_cirugia": 10,
+                "otras_limitaciones": 10,
+                "dolor_eva": 10
+            }
+            
+            # Aplicar valores del peor escenario en memoria (sin afectar BD)
+            for key, max_val in MAX_VALUES.items():
+                setattr(m_info, key, max_val)
+        
+        # Calcular vulnerabilidad
+        priorization = calculadora.vulneability(
+            fecha_inicio,
+            fecha_calculo,
+            m_info.plazo_maximo_cirugia,
+            m_info.urgencia_relativa,
+        )
+        
+        # Calcular puntajes dinámicos
+        p_din_clin = calculadora.score_dinamico_clinico(m_info, fecha_calculo, fecha_inicio)
+        p_din_psico = calculadora.score_dinamico_psicosocial(p_info, fecha_calculo, fecha_inicio)
+        
+        # Calcular puntaje dinámico total
+        dynamic_score = (
+            p_din_clin
+            + p_din_psico
+            + calculadora.riesgo_diagnostico(diagnosticos)
+            * calculadora.peso_dinamico(fecha_calculo, fecha_inicio, "diag")
+            + comorbilityConstant(comorbilidades)
+            * calculadora.peso_dinamico(fecha_calculo, fecha_inicio, "com")
+        ) * priorization
+        
+        # Si aplicamos peor escenario, restaurar valores originales
+        if aplicar_peor_escenario:
+            for key, original_val in datos_periodo["valores_originales"].items():
+                if key != "plazo_maximo_cirugia":  # Este nunca cambia
+                    setattr(m_info, key, original_val)
+        
+        return dynamic_score
 
     def simular_peor_escenario(
         self,
@@ -21,12 +162,10 @@ class WorstScenarioService:
         # 🔹 Inicializar CalculadoraPuntaje
         calculadora = CalculadoraPuntaje(self.db)
 
-        # 🔹 Obtener periodo y fecha de inicio
-        periodo = self.db.query(PeriodoEspera).filter(PeriodoEspera.id == periodo_id).first()
-        if not periodo:
+        # 🔹 Obtener todos los datos del periodo UNA SOLA VEZ
+        datos_periodo = self._obtener_datos_periodo_peor_escenario(periodo_id)
+        if not datos_periodo:
             return None
-            
-        fecha_inicio_espera = periodo.fecha_inicio_espera.date()
 
         # 🔹 Generar etiquetas de meses reales
         month_labels = []
@@ -45,23 +184,10 @@ class WorstScenarioService:
             anio_corto = str(fecha_mes.year)[-2:]  # Últimos 2 dígitos del año
             month_labels.append(f"{mes_nombre}-{anio_corto}")
 
-        # ⚡ Configuración de peor escenario
+        # Configuración de peor escenario
         SHOCK_MONTH = 1  # Mes a partir del cual ocurre el empeoramiento
 
-        # 🔥 Valores máximos para simular el peor escenario
-        MAX_VALUES = {
-            "urgencia_relativa": 10,
-            "hallazgos_anormales": 2,
-            "cama_cuidado_critico": True,  # Boolean field, must be True/False
-            "progresion_severidad": 10,
-            "desarrollo_comorbilidades": 10,
-            "trastorno_sueno": 10,
-            "mejora_cirugia": 10,
-            "otras_limitaciones": 10,
-            "dolor_eva": 10
-        }
-
-        # 🔹 Calcular puntajes dinámicos mes a mes
+        # 🔹 Calcular puntajes dinámicos mes a mes usando datos en memoria
         priorities = []
         simulated_total_scores = []
         
@@ -69,52 +195,19 @@ class WorstScenarioService:
             # Calcular fecha para este mes
             current_date = date.today() + relativedelta(months=month)
             
-            # 🔥 PEOR ESCENARIO: Modificar temporalmente la información médica
-            if month >= SHOCK_MONTH:
-                # Obtener información médica actual
-                m_info = self.db.query(InformacionMedica).filter(
-                    InformacionMedica.periodo_espera_id == periodo_id
-                ).order_by(InformacionMedica.fecha_creacion.desc()).first()
-                
-                if m_info:
-                    # Guardar valores originales
-                    original_values = {
-                        "urgencia_relativa": m_info.urgencia_relativa,
-                        "hallazgos_anormales": m_info.hallazgos_anormales,
-                        "cama_cuidado_critico": m_info.cama_cuidado_critico,
-                        "progresion_severidad": m_info.progresion_severidad,
-                        "desarrollo_comorbilidades": m_info.desarrollo_comorbilidades,
-                        "trastorno_sueno": m_info.trastorno_sueno,
-                        "mejora_cirugia": m_info.mejora_cirugia,
-                        "otras_limitaciones": m_info.otras_limitaciones,
-                        "dolor_eva": m_info.dolor_eva
-                    }
-                    
-                    # Aplicar valores del peor escenario
-                    for key, max_val in MAX_VALUES.items():
-                        setattr(m_info, key, max_val)
-                    
-                    self.db.flush()  # Aplicar cambios temporalmente
-                    
-                    # Calcular puntaje dinámico con valores del peor escenario
-                    dinamico = calculadora.dynamic_score(periodo_id, current_date)
-                    
-                    # Restaurar valores originales
-                    for key, original_val in original_values.items():
-                        setattr(m_info, key, original_val)
-                    
-                    self.db.flush()  # Restaurar cambios
-                else:
-                    dinamico = calculadora.dynamic_score(periodo_id, current_date)
-            else:
-                # Antes del shock: cálculo normal
-                dinamico = calculadora.dynamic_score(periodo_id, current_date)
+            # Determinar si aplicar peor escenario
+            aplicar_peor = (month >= SHOCK_MONTH)
             
-            if dinamico is None:
-                return None
+            # Calcular puntaje dinámico usando la función optimizada (sin consultas a BD)
+            dinamico = self._calcular_puntaje_peor_escenario_optimizado(
+                datos_periodo, 
+                current_date, 
+                calculadora,
+                aplicar_peor_escenario=aplicar_peor
+            )
             
-            # Obtener puntaje estático (ingreso_score)
-            estatico = periodo.ingreso_score or 0.0
+            # Obtener puntaje estático
+            estatico = datos_periodo["ingreso_score"]
             
             # Puntaje total
             total_score = dinamico + estatico

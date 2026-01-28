@@ -1,7 +1,7 @@
 # File: app\routers\priority.py
 # Created: 2025-06-24
 
-from fastapi import APIRouter, Depends, Query, HTTPException
+from fastapi import APIRouter, Depends, Query, HTTPException, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy.orm import Session
 from app.services import WorstScenarioService
@@ -28,28 +28,27 @@ async def get_priority_list(db: Session = Depends(get_db), user: Usuario = Depen
     return PriorityService(db).actualizar_lista_priorizada()
 
 @router.post("/predict/refresh")
-async def refresh_predictions(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
-    return PriorityService(db).actualizar_lista_prediccion()
+async def refresh_predictions(
+    request: Request,
+    db: Session = Depends(get_db), 
+    user: Usuario = Depends(get_current_user)
+):
+    # 🔹 Pasar el estado de la app para usar el modelo ML global
+    return PriorityService(db).actualizar_lista_prediccion(app_state=request.app.state)
 
 @router.get("/explain/{periodo_id}", response_model=ShapExplanationResponse)
-async def explain_prediction(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
-    result = PriorityService(db).interpretar_puntaje(periodo_id)
-    
-    # 🔍 Debug: Ver qué contiene result antes de convertirlo
-    print("=== ROUTER DEBUG ===")
-    print(f"Type of result: {type(result)}")
-    print(f"Result keys: {result.keys() if isinstance(result, dict) else 'Not a dict'}")
-    if isinstance(result, dict) and 'shap_values' in result:
-        print(f"Type of shap_values: {type(result['shap_values'])}")
-        print(f"Sample shap_values: {list(result['shap_values'].items())[:3] if isinstance(result['shap_values'], dict) else result['shap_values'][:3]}")
+async def explain_prediction(
+    periodo_id: int, 
+    request: Request,
+    db: Session = Depends(get_db), 
+    user: Usuario = Depends(get_current_user)
+):
+    # 🔹 Pasar el estado de la app para usar el explainer global
+    result = PriorityService(db).interpretar_puntaje(periodo_id, request.app.state)
     
     # ✅ Validar y convertir explícitamente a schema Pydantic
     response = ShapExplanationResponse(**result)
-    
-    print(f"Type of response: {type(response)}")
-    print(f"Response shap_values type: {type(response.shap_values)}")
-    print(f"Response shap_values sample: {list(response.shap_values.items())[:3] if hasattr(response.shap_values, 'items') else 'Not a dict'}")
-    
+
     return response
 
 @router.get("/simulate/{periodo_id}/{months}")
