@@ -135,22 +135,40 @@ async def crear_usuario(
 @router.put("/{rut}/reset-password", response_model=MessageResp)
 async def cambiar_password_por_rut(
     rut: str,
-    background_tasks: BackgroundTasks,
     db: Session = Depends(get_db),
 ):
+    """
+    Endpoint para restablecer la contraseña de un usuario por RUT.
+    Genera una nueva contraseña temporal y la envía por correo electrónico.
+    
+    CORREGIDO: Ahora el servicio maneja el envío de email internamente (igual que crear_usuario).
+    Si el email falla, hace rollback automático de la contraseña.
+    """
     svc = UsuarioService(db)
 
     try:
-        email, password_temporal = svc.cambiar_password_por_rut(rut)
+        # El servicio ahora es async y maneja el email internamente
+        email, _ = await svc.cambiar_password_por_rut(rut)
+        
+        return {"message": f"Contraseña actualizada y enviada a {email}"}
+        
     except NoResultFound:
-        # Caso esperado: no existe el usuario
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
     except MultipleResultsFound:
-        # Integridad de datos: RUT duplicado
-        raise HTTPException(status_code=409, detail="RUT duplicado")
-    # No bloquea la respuesta; Starlette soporta callables async
-    background_tasks.add_task(enviar_restablecer_password, email, password_temporal)
-    return {"message": "Contraseña actualizada"}
+        raise HTTPException(status_code=409, detail="RUT duplicado en la base de datos")
+    except RuntimeError as e:
+        # Error del servicio (generalmente fallo en envío de correo)
+        raise HTTPException(
+            status_code=500, 
+            detail=str(e)
+        )
+    except Exception as e:
+        # Cualquier otro error inesperado
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error inesperado al procesar la solicitud: {str(e)}"
+        )
+
 
 @router.patch("/state/{id}", response_model=MessageResp, status_code=status.HTTP_200_OK)
 def cambiar_estado_usuario(  # <- def para no bloquear el loop con DB síncrona

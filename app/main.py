@@ -22,10 +22,21 @@ from dotenv import load_dotenv
 from app.init_user import create_initial_user
 from app.services.PredictorAI import PredictorAI
 from app.database import SessionLocal
+import logging
 
 create_initial_user()
 
 load_dotenv()
+
+# ==== Configuración de Logging ====
+logging.basicConfig(
+    level=logging.INFO,
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler(),  # Logs en consola
+    ]
+)
+logger = logging.getLogger(__name__)
 
 # 🔹 Contexto de ciclo de vida de la aplicación
 @asynccontextmanager
@@ -62,8 +73,8 @@ app = FastAPI(lifespan=lifespan)
 
 origins = [
     "http://localhost:3000",
-    "https://primed-frontend.onrender.com",
-    "*"
+    "https://primed-frontend-959154696944.us-central1.run.app",
+    "https://primedia.cl"
 ]
 
 app.add_middleware(

@@ -224,7 +224,11 @@ class UsuarioService:
             "total_paginas": total_paginas,
         }
 
-    def cambiar_password_por_rut(self, rut: str) -> tuple[str, str]:
+    async def cambiar_password_por_rut(self, rut: str) -> tuple[str, str]:
+        """
+        Cambia la contraseña por RUT y envía el email ANTES de confirmar.
+        Si el envío de correo falla, revierte la creación (rollback).
+        """
         password_plana = generar_clave()
         hashed_password = hash_password(password_plana)
 
@@ -242,12 +246,22 @@ class UsuarioService:
             raise
 
         try:
+            # Actualizar contraseña en memoria (sin commit aún)
             u.password = hashed_password
-            # opcional: u.must_change_password = True
+            self.db.flush()  # Genera cambios pero no confirma
+            
+            # Intentar envío de correo ANTES del commit
+            from app.utils.email import enviar_restablecer_password
+            await enviar_restablecer_password(u.email, password_plana)
+            
+            # Si el correo se envió bien, ahora sí confirmamos
             self.db.commit()
-        except Exception:
+            return u.email, password_plana
+            
+        except Exception as e:
+            # Si hay cualquier error (correo u otro), revertimos
             self.db.rollback()
-            log.exception("Fallo al commitear cambio de contraseña para rut=%s", rut)
-            raise
-
-        return u.email, password_plana
+            log.exception("Error al cambiar contraseña o enviar correo para rut=%s: %s", rut, e)
+            raise RuntimeError(
+                "No se pudo cambiar la contraseña: fallo en el envío de correo."
+            )
