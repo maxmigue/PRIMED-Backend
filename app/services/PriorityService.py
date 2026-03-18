@@ -177,12 +177,33 @@ class PriorityService:
 
         periodos = []
         for i in range(len(query)):
-            dinamico = CalculadoraPuntaje(self.db).dynamic_score(
-                query[i].id, date.today()
-            )
-            periodos.append(
-                {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}                
-            )
+            try:
+                dinamico = CalculadoraPuntaje(self.db).dynamic_score(
+                    query[i].id, date.today()
+                )
+                
+                # 🔹 Validar que el puntaje dinámico no sea None
+                if dinamico is None:
+                    import logging
+                    logger = logging.getLogger(__name__)
+                    logger.warning(f"⚠️ dynamic_score retornó None para periodo {query[i].id}, usando 0 como fallback")
+                    dinamico = 0.0
+                
+                # 🔹 Validar que ingreso_score no sea None
+                ingreso_score = query[i].ingreso_score if query[i].ingreso_score is not None else 0.0
+                
+                periodos.append(
+                    {"periodo_id": query[i].id, "score": dinamico + ingreso_score}                
+                )
+            except Exception as e:
+                import logging
+                logger = logging.getLogger(__name__)
+                logger.error(f"❌ Error al calcular puntaje para periodo {query[i].id}: {str(e)}")
+                # Usar valores por defecto si hay error
+                ingreso_score = query[i].ingreso_score if query[i].ingreso_score is not None else 0.0
+                periodos.append(
+                    {"periodo_id": query[i].id, "score": ingreso_score}
+                )
 
         periodos.sort(key=lambda x: x["score"], reverse=True)
 

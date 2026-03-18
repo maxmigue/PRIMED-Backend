@@ -20,8 +20,40 @@ from app.schemas.diagnostic import ShapExplanationResponse
 router = APIRouter(prefix="/priority", tags=["priority"])
 
 @router.post("/static/calculator/{periodo_id}")
-async def get_priority_list(periodo_id: int, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
-    return PriorityService(db).calcular_puntaje_estatico(periodo_id)
+async def calcular_prioridad_estatica(
+    periodo_id: int, 
+    db: Session = Depends(get_db), 
+    user: Usuario = Depends(get_current_user)
+):
+    """
+    Calcula el puntaje estático de priorización para un periodo de espera.
+    Requiere que el periodo tenga:
+    - Información médica completa (incluyendo plazo máximo de cirugía)
+    - Información psicosocial completa
+    - Al menos un diagnóstico registrado
+    """
+    import logging
+    logger = logging.getLogger(__name__)
+    
+    try:
+        logger.info(f"🎯 Calculando priorización estática para periodo {periodo_id}")
+        posicion = PriorityService(db).calcular_puntaje_estatico(periodo_id)
+        logger.info(f"✅ Priorización exitosa para periodo {periodo_id}, posición: {posicion}")
+        return posicion
+    except ValueError as e:
+        # Errores de validación (información incompleta)
+        logger.warning(f"⚠️ Validación fallida para periodo {periodo_id}: {str(e)}")
+        raise HTTPException(
+            status_code=400,
+            detail=str(e)
+        )
+    except Exception as e:
+        # Errores inesperados
+        logger.exception(f"❌ Error inesperado al calcular puntaje estático para periodo {periodo_id}")
+        raise HTTPException(
+            status_code=500,
+            detail=f"Error interno al calcular la priorización: {str(e)}"
+        )
 
 @router.post("/list/refresh")
 async def get_priority_list(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
