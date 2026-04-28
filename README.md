@@ -6,6 +6,12 @@
 
 Backend para el sistema PRIMED, desarrollado con FastAPI y PostgreSQL.
 
+## Documentacion API
+
+- Guia de API del backend: `API.md`
+- Swagger UI (al ejecutar el servidor): `http://localhost:8000/docs`
+- ReDoc (al ejecutar el servidor): `http://localhost:8000/redoc`
+
 ## Características Principales
 
 - Autenticación y autorización de usuarios

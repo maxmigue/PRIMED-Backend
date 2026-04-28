@@ -74,7 +74,8 @@ app = FastAPI(lifespan=lifespan)
 origins = [
     "http://localhost:3000",
     "https://primed-frontend-959154696944.us-central1.run.app",
-    "https://primedia.cl"
+    "https://primedia.cl",
+    "https://hcsba.primedia.cl",
 ]
 
 app.add_middleware(
