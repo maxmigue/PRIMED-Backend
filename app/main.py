@@ -17,6 +17,7 @@ from app.routers import (
     causales,
     report,
     data,
+    diagnostico,
 )
 from dotenv import load_dotenv
 from app.init_user import create_initial_user
@@ -28,7 +29,7 @@ create_initial_user()
 
 load_dotenv()
 
-# ==== Configuraci√≥n de Logging ====
+# ==== ConfiguraciÛn de Logging ====
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -38,34 +39,34 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# üîπ Contexto de ciclo de vida de la aplicaci√≥n
+# ?? Contexto de ciclo de vida de la aplicaciÛn
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Maneja el ciclo de vida de la aplicaci√≥n: startup y shutdown"""
+    """Maneja el ciclo de vida de la aplicaciÛn: startup y shutdown"""
     # Startup: Cargar modelos ML al iniciar el servidor
-    print("üöÄ Iniciando carga de modelos ML...")
+    print("?? Iniciando carga de modelos ML...")
     try:
         db = SessionLocal()
         predictor = PredictorAI(db)
         
-        # Cargar modelo de predicci√≥n
+        # Cargar modelo de predicciÛn
         app.state.ml_model = predictor.load_model("modelo-ai/optimized_lgbm_model.txt")
-        print("‚úÖ Modelo de predicci√≥n cargado exitosamente")
+        print("? Modelo de predicciÛn cargado exitosamente")
         
         # Cargar explainer SHAP
         app.state.shap_explainer = predictor.load_explainer("modelo-ai/SHAP-explainer.pkl")
-        print("‚úÖ Explainer SHAP cargado exitosamente")
+        print("? Explainer SHAP cargado exitosamente")
         
         db.close()
     except Exception as e:
-        print(f"‚ö†Ô∏è Error al cargar modelos ML: {e}")
+        print(f"?? Error al cargar modelos ML: {e}")
         app.state.ml_model = None
         app.state.shap_explainer = None
     
-    yield  # Aqu√≠ la aplicaci√≥n est√° corriendo
+    yield  # AquÌ la aplicaciÛn est· corriendo
     
     # Shutdown: Limpiar recursos si es necesario
-    print("üîÑ Cerrando aplicaci√≥n...")
+    print("?? Cerrando aplicaciÛn...")
     app.state.ml_model = None
     app.state.shap_explainer = None
 
@@ -82,7 +83,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],  # Permite todos los m√©todos HTTP: GET, POST, etc.
+    allow_methods=["*"],  # Permite todos los mÈtodos HTTP: GET, POST, etc.
     allow_headers=["*"],  # Permite todos los encabezados
 )
 
@@ -99,6 +100,7 @@ app.include_router(surgery.router)
 app.include_router(causales.router)
 app.include_router(report.router)
 app.include_router(data.router)
+app.include_router(diagnostico.router)
 
 # python -m uvicorn app.main:app --reload
 # alembic revision --autogenerate -m "Crear tablas iniciales"

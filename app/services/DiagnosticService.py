@@ -11,6 +11,17 @@ class DiagnosticService:
     def __init__(self, db: Session):
         self.db = db
     
+    def get_tipo_cirugia_by_diagnostico_id(self, diagnostico_id: int):
+        """Obtiene el TipoCirugia para un diagnóstico específico"""
+        diagnostico = (
+            self.db.query(Diagnostico)
+            .filter(Diagnostico.id == diagnostico_id)
+            .first()
+        )
+        if not diagnostico or not diagnostico.tipo_cirugia:
+            return None
+        return diagnostico.tipo_cirugia
+
     def agregar_diagnostico(self, diagnostico: DiagnosticCreate):
         nombre_normalizado = diagnostico.nombre.lower()
 
@@ -26,7 +37,11 @@ class DiagnosticService:
         if existente:
             return existente
         
-        diagnostico_nuevo = Diagnostico(nombre=diagnostico.nombre, peso=diagnostico.peso)
+        diagnostico_nuevo = Diagnostico(
+            nombre=diagnostico.nombre, 
+            peso=diagnostico.peso,
+            codigo=diagnostico.codigo
+        )
         self.db.add(diagnostico_nuevo)
         self.db.commit()
         self.db.refresh(diagnostico_nuevo)
