@@ -25,7 +25,7 @@ class DiagnosticoUpdate(DiagnosticoBase):
 
 class DiagnosticoRead(DiagnosticoBase):
     id: int
-    tipo_cirugia_id: int
+    tipo_cirugia_id: Optional[int] = None
     tipo_cirugia: TipoCirugiaRead | None = None
 
     class Config:

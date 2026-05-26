@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 # File: main.py
 # Created: 2025-05-26
 
@@ -29,7 +30,7 @@ create_initial_user()
 
 load_dotenv()
 
-# ==== Configuración de Logging ====
+# ==== Configuracion de Logging ====
 logging.basicConfig(
     level=logging.INFO,
     format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
@@ -39,34 +40,34 @@ logging.basicConfig(
 )
 logger = logging.getLogger(__name__)
 
-# ?? Contexto de ciclo de vida de la aplicación
+# Contexto de ciclo de vida de la aplicacion
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    """Maneja el ciclo de vida de la aplicación: startup y shutdown"""
+    """Maneja el ciclo de vida de la aplicacion: startup y shutdown"""
     # Startup: Cargar modelos ML al iniciar el servidor
-    print("?? Iniciando carga de modelos ML...")
+    print("Iniciando carga de modelos ML...")
     try:
         db = SessionLocal()
         predictor = PredictorAI(db)
         
-        # Cargar modelo de predicción
+        # Cargar modelo de prediccion
         app.state.ml_model = predictor.load_model("modelo-ai/optimized_lgbm_model.txt")
-        print("? Modelo de predicción cargado exitosamente")
+        print("Modelo de prediccion cargado exitosamente")
         
         # Cargar explainer SHAP
         app.state.shap_explainer = predictor.load_explainer("modelo-ai/SHAP-explainer.pkl")
-        print("? Explainer SHAP cargado exitosamente")
+        print("Explainer SHAP cargado exitosamente")
         
         db.close()
     except Exception as e:
-        print(f"?? Error al cargar modelos ML: {e}")
+        print(f"Error al cargar modelos ML: {e}")
         app.state.ml_model = None
         app.state.shap_explainer = None
     
-    yield  # Aquí la aplicación está corriendo
+    yield  # Aqui la aplicacion esta corriendo
     
     # Shutdown: Limpiar recursos si es necesario
-    print("?? Cerrando aplicación...")
+    print("Cerrando aplicacion...")
     app.state.ml_model = None
     app.state.shap_explainer = None
 
@@ -74,6 +75,7 @@ app = FastAPI(lifespan=lifespan)
 
 origins = [
     "http://localhost:3000",
+    "http://10.169.194.119:3000",
     "https://primed-frontend-959154696944.us-central1.run.app",
     "https://primedia.cl",
     "https://hcsba.primedia.cl",
@@ -83,7 +85,7 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=origins,
     allow_credentials=True,
-    allow_methods=["*"],  # Permite todos los métodos HTTP: GET, POST, etc.
+    allow_methods=["*"],  # Permite todos los metodos HTTP: GET, POST, etc.
     allow_headers=["*"],  # Permite todos los encabezados
 )
 

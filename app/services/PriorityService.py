@@ -20,7 +20,8 @@ from app.models import (
     Cirugia,
     Usuario,
     InformacionPsicosocial,
-    MedicoPeriodoEspera
+    MedicoPeriodoEspera,
+    CausalesEliminacion
 )
 from app.utils.utilities import Utilities
 from typing import Optional
@@ -509,12 +510,26 @@ class PriorityService:
 
 
     def get_surgeries_cancelled(self, skip: int, limit: int, search: Optional[str] = None) -> list[Cirugia]:
+        """
+        Obtiene períodos cerrados (con causal definitiva, excluyendo retornos a lista).
+        Excluye causales de retorno que mantienen período activo (causal numero 15).
+        """
         lista = self.db.query(PeriodoEspera).join(PeriodoEspera.paciente)
         
         if self.user is not None and self.user.rol == ROLES.MEDICO:
             lista = lista.join(PeriodoEspera.medico_periodos).filter(MedicoPeriodoEspera.medico_id == self.user.id)
         
+        # Filtro: tiene causal BUT no es una causal de retorno (numero 15)
+        # Obtener causales con numero == 15 de la BD
+        causales_retorno = self.db.query(CausalesEliminacion).filter(
+            CausalesEliminacion.numero == 15
+        ).all()
+        
         lista = lista.filter(PeriodoEspera.causal != None)
+        
+        # Excluir nombres de causales de retorno
+        for causal_retorno in causales_retorno:
+            lista = lista.filter(PeriodoEspera.causal != causal_retorno.nombre)
         
         # 🔍 Filtro de búsqueda
         if search:

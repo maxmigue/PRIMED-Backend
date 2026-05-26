@@ -9,6 +9,12 @@ class CausalCreate(BaseModel):
     nombre: str
     definicion: str
     
+class CausalResponse(BaseModel):
+    id: int
+    numero: int
+    nombre: str
+    definicion: Optional[str] = None
+    
 class CausalAsignar(BaseModel):
     periodo_id: Optional[int] = None
     surgery_id: Optional[int] = None

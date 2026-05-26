@@ -28,14 +28,14 @@ async def get_causales(db: Session = Depends(get_db), user: Usuario = Depends(ge
     return service.listar_causales()
 
 
-# Ruta GET para obtener solo los labels (id, número, nombre) de causales activas
+# Ruta GET para obtener solo los labels (id, número, nombre) de causales desde catálogo estándar
 @router.get("/labels")
 async def get_causales_labels(db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     service = CausalesService(db)
     return service.obtener_label_causal()
 
 
-# Ruta PUT para actualizar una causal por su ID
+# Ruta PUT para actualizar una causal por su ID (puede no estar soportada si se usan causales hardcodeadas)
 @router.put("/update/{id}")
 async def update_causal(id: int, causal: CausalCreate, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     service = CausalesService(db)
@@ -67,3 +67,4 @@ async def delete_causal(id: int, db: Session = Depends(get_db), user: Usuario = 
 async def create_causal(causal: CausalCreate, db: Session = Depends(get_db), user: Usuario = Depends(get_current_user)):
     service = CausalesService(db)
     return service.agregar_causal(causal)  # Devuelve la nueva causal creada
+

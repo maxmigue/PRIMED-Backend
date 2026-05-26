@@ -80,6 +80,12 @@ class ROLES:
     JEFE = 4                 # "Jefe de Otorrinolaringología"
     MEDICO = 5               # "Médico"
 
+# ======================== CAUSALES DE SALIDA ========================
+# Conjunto de números de causales que permiten RETORNO A LISTA DE ESPERA
+# (sin cierre de período, preservando información y tiempos)
+# Se obtienen dinámicamente de la BD (tabla Causales_Eliminacion)
+CAUSALES_RETORNO_NUMEROS = {15}
+
 # Parámetros de normalización (Min-Max values)
 NORMALIZATION_MIN = pd.Series({
     "Sever": 0,

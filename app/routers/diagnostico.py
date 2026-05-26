@@ -19,6 +19,8 @@ def create_diagnostico(
         return service.create_diagnostico(diagnostico)
     except NoResultFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 @router.get("/", response_model=list[DiagnosticoRead])
 def get_all_diagnosticos(
@@ -54,6 +56,8 @@ def update_diagnostico(
         return service.update_diagnostico(diagnostico_id, diagnostico)
     except NoResultFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 @router.delete("/{diagnostico_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_diagnostico(
@@ -64,9 +68,10 @@ def delete_diagnostico(
     try:
         service = DiagnosticoService(db)
         service.delete_diagnostico(diagnostico_id)
-        return {"message": "Diagnostico deleted successfully"}
     except NoResultFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
 
 @router.put("/{diagnostico_id}/assign-tipo-cirugia/{tipo_cirugia_id}", response_model=DiagnosticoRead)
 def assign_tipo_cirugia(
@@ -80,6 +85,8 @@ def assign_tipo_cirugia(
         return service.assign_tipo_cirugia(diagnostico_id, tipo_cirugia_id)
     except NoResultFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
 
 @router.get("/tipo-cirugias/", response_model=list[TipoCirugiaRead])
 def get_all_tipo_cirugias(
@@ -88,3 +95,4 @@ def get_all_tipo_cirugias(
 ):
     service = DiagnosticoService(db)
     return service.get_all_tipo_cirugias()
+
