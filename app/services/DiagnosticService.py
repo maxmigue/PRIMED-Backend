@@ -3,7 +3,7 @@
 
 from sqlalchemy import func, literal
 from sqlalchemy.orm import Session, joinedload
-from app.models import Diagnostico, DetalleDiagnostico, PeriodoEspera
+from app.models import Diagnostico, DetalleDiagnostico, PeriodoEspera, DiagnosticoTipoCirugia
 from app.schemas.diagnostic import UpdateDiagnosticoRequest, DiagnosticCreate
 
 
@@ -12,15 +12,16 @@ class DiagnosticService:
         self.db = db
     
     def get_tipo_cirugia_by_diagnostico_id(self, diagnostico_id: int):
-        """Obtiene el TipoCirugia para un diagnóstico específico"""
+        """Obtiene los tipos de cirugía para un diagnóstico específico"""
         diagnostico = (
             self.db.query(Diagnostico)
+            .options(joinedload(Diagnostico.tipos_cirugia).joinedload(DiagnosticoTipoCirugia.tipo_cirugia))
             .filter(Diagnostico.id == diagnostico_id)
             .first()
         )
-        if not diagnostico or not diagnostico.tipo_cirugia:
-            return None
-        return diagnostico.tipo_cirugia
+        if not diagnostico or not diagnostico.tipos_cirugia:
+            return []
+        return [dt.tipo_cirugia for dt in diagnostico.tipos_cirugia if dt.tipo_cirugia]
 
     def agregar_diagnostico(self, diagnostico: DiagnosticCreate):
         nombre_normalizado = diagnostico.nombre.lower()

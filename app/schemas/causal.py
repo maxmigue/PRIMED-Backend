@@ -3,6 +3,7 @@
 
 from pydantic import BaseModel
 from typing import Optional
+from datetime import date
 
 class CausalCreate(BaseModel):
     numero: int
@@ -19,3 +20,4 @@ class CausalAsignar(BaseModel):
     periodo_id: Optional[int] = None
     surgery_id: Optional[int] = None
     causal_id: int
+    fecha_evento: Optional[date] = None

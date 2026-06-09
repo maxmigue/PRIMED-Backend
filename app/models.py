@@ -98,11 +98,10 @@ class Diagnostico(Base):
     codigo = Column(String, nullable=True)
     nombre = Column(String, nullable=False)
     peso = Column(Float, nullable=False)
-    tipo_cirugia_id = Column(Integer, ForeignKey("Tipo_Cirugia.id"))
     
-    tipo_cirugia = relationship("TipoCirucia", back_populates="diagnosticos")
+    tipos_cirugia = relationship("DiagnosticoTipoCirugia", back_populates="diagnostico", cascade="all, delete-orphan")
     detalle_diagnostico = relationship("DetalleDiagnostico", back_populates="diagnostico")
-    
+
 
 class TipoCirucia(Base):
     __tablename__ = "Tipo_Cirugia"
@@ -111,17 +110,31 @@ class TipoCirucia(Base):
     codigo = Column(String, nullable=True)
     nombre = Column(String, nullable=True)
     
-    diagnosticos = relationship("Diagnostico", back_populates="tipo_cirugia")
+    diagnosticos = relationship("DiagnosticoTipoCirugia", back_populates="tipo_cirugia")
 
 
 # -------------------------
-# MODELO: Diagnostico
+# MODELO: DiagnosticoTipoCirugia (Tabla Intermedia)
+# -------------------------
+class DiagnosticoTipoCirugia(Base):
+    __tablename__ = "Diagnostico_Tipo_Cirugia"
+    
+    id = Column(Integer, primary_key=True, index=True)
+    diagnostico_id = Column(Integer, ForeignKey("Diagnostico.id", ondelete="CASCADE"), nullable=False)
+    tipo_cirugia_id = Column(Integer, ForeignKey("Tipo_Cirugia.id"), nullable=False)
+    
+    diagnostico = relationship("Diagnostico", back_populates="tipos_cirugia")
+    tipo_cirugia = relationship("TipoCirucia", back_populates="diagnosticos")
+
+
+# -------------------------
+# MODELO: DetalleDiagnostico
 # -------------------------
 class DetalleDiagnostico(Base):
     __tablename__ = "Detalle_Diagnostico"
     
     id = Column(Integer, primary_key=True, index=True)
-    diagnostico_id = Column(Integer, ForeignKey("Diagnostico.id"))
+    diagnostico_id = Column(Integer, ForeignKey("Diagnostico.id"), nullable=True)
     periodo_espera_id = Column(Integer, ForeignKey("Periodo_Espera.id"))
     fecha_creacion = Column(DateTime, default=func.now())
     

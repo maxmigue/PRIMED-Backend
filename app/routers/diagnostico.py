@@ -73,8 +73,8 @@ def delete_diagnostico(
     except ValueError as e:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(e))
 
-@router.put("/{diagnostico_id}/assign-tipo-cirugia/{tipo_cirugia_id}", response_model=DiagnosticoRead)
-def assign_tipo_cirugia(
+@router.post("/{diagnostico_id}/tipos-cirugia/{tipo_cirugia_id}", response_model=DiagnosticoRead)
+def add_tipo_cirugia(
     diagnostico_id: int,
     tipo_cirugia_id: int,
     db: Session = Depends(get_db),
@@ -82,7 +82,22 @@ def assign_tipo_cirugia(
 ):
     try:
         service = DiagnosticoService(db)
-        return service.assign_tipo_cirugia(diagnostico_id, tipo_cirugia_id)
+        return service.add_tipo_cirugia(diagnostico_id, tipo_cirugia_id)
+    except NoResultFound as e:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
+    except ValueError as e:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(e))
+
+@router.delete("/{diagnostico_id}/tipos-cirugia/{tipo_cirugia_id}", response_model=DiagnosticoRead)
+def remove_tipo_cirugia(
+    diagnostico_id: int,
+    tipo_cirugia_id: int,
+    db: Session = Depends(get_db),
+    _: bool = Depends(require_role(Rol.admin, Rol.jefe_otorrinolaringologia))
+):
+    try:
+        service = DiagnosticoService(db)
+        return service.remove_tipo_cirugia(diagnostico_id, tipo_cirugia_id)
     except NoResultFound as e:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(e))
     except ValueError as e:

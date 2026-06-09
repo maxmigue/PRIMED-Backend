@@ -9,24 +9,30 @@ class TipoCirugiaRead(BaseModel):
     class Config:
         from_attributes = True
 
+class DiagnosticoTipoCirugiaRead(BaseModel):
+    id: int
+    tipo_cirugia: TipoCirugiaRead
+
+    class Config:
+        from_attributes = True
+
 class DiagnosticoBase(BaseModel):
     codigo: Optional[str] = Field(None, max_length=255)
     nombre: str = Field(..., min_length=1, max_length=255)
     peso: float = Field(..., ge=0)
 
 class DiagnosticoCreate(DiagnosticoBase):
-    tipo_cirugia_id: int
+    tipos_cirugia_ids: list[int] = []
 
-class DiagnosticoUpdate(DiagnosticoBase):
+class DiagnosticoUpdate(BaseModel):
     codigo: Optional[str] = Field(None, max_length=255)
     nombre: Optional[str] = Field(None, min_length=1, max_length=255)
     peso: Optional[float] = Field(None, ge=0)
-    tipo_cirugia_id: Optional[int] = None
+    tipos_cirugia_ids: Optional[list[int]] = None
 
 class DiagnosticoRead(DiagnosticoBase):
     id: int
-    tipo_cirugia_id: Optional[int] = None
-    tipo_cirugia: TipoCirugiaRead | None = None
+    tipos_cirugia: list[DiagnosticoTipoCirugiaRead] = []
 
     class Config:
         from_attributes = True
