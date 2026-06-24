@@ -260,6 +260,12 @@ class PriorityService:
                 .first()
             )
 
+            has_none_diagnostico = any(
+                getattr(detalle, "diagnostico", None) is None
+                or getattr(getattr(detalle, "diagnostico", None), "nombre", None) is None
+                for detalle in periodo.detalle_diagnostico
+            )
+
             lista.append(
                 {
                     "id": paciente.id,
@@ -283,6 +289,7 @@ class PriorityService:
                         ).days
                     ),
                     "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date()),
+                    "has_none_diagnostico": has_none_diagnostico,
                 }
             )
 
@@ -463,6 +470,11 @@ class PriorityService:
             diagnosticos: list[Diagnostico] = [
                 diagnostico.diagnostico for diagnostico in diagnosticos
             ]
+            has_none_diagnostico = any(
+                getattr(d, "diagnostico", None) is None
+                or getattr(getattr(d, "diagnostico", None), "nombre", None) is None
+                for d in periodo.detalle_diagnostico
+            )
 
             patologias: list[DetallePacientePatologia] = periodo.detalle_patologia
             patologias: list[Patologia] = [
@@ -497,12 +509,13 @@ class PriorityService:
                             - periodo.fecha_inicio_espera.date()
                         ).days
                     ),
-                    "diagnosticos": [d.nombre.title() for d in diagnosticos],
+                    "diagnosticos": [d.nombre.title() for d in diagnosticos if d and hasattr(d, 'nombre') and d.nombre is not None],
                     "patologias": [p.nombre.title() for p in patologias],
                     "equipo": medical.equipo_especial,
                     "insumo": medical.insumo_especial,
                     "detalle": periodo.detalle,
                     "comges": self.utils.is_comges(periodo.fecha_inicio_espera.date()),
+                    "has_none_diagnostico": has_none_diagnostico,
                 }
             )
 
