@@ -139,7 +139,7 @@ class PriorityService:
             periodos.append(
                 {"periodo_id": query[i].id, "score": dinamico + query[i].ingreso_score}
             )
-            print(query[i].id)
+            # print(query[i].id)
             
 
         periodos.sort(key=lambda x: x["score"], reverse=True)

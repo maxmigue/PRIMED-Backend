@@ -36,20 +36,16 @@ async def calcular_prioridad_estatica(
     logger = logging.getLogger(__name__)
     
     try:
-        logger.info(f"🎯 Calculando priorización estática para periodo {periodo_id}")
         posicion = PriorityService(db).calcular_puntaje_estatico(periodo_id)
-        logger.info(f"✅ Priorización exitosa para periodo {periodo_id}, posición: {posicion}")
         return posicion
     except ValueError as e:
         # Errores de validación (información incompleta)
-        logger.warning(f"⚠️ Validación fallida para periodo {periodo_id}: {str(e)}")
         raise HTTPException(
             status_code=400,
             detail=str(e)
         )
     except Exception as e:
         # Errores inesperados
-        logger.exception(f"❌ Error inesperado al calcular puntaje estático para periodo {periodo_id}")
         raise HTTPException(
             status_code=500,
             detail=f"Error interno al calcular la priorización: {str(e)}"
@@ -65,7 +61,7 @@ async def refresh_predictions(
     db: Session = Depends(get_db), 
     user: Usuario = Depends(get_current_user)
 ):
-    # 🔹 Pasar el estado de la app para usar el modelo ML global
+    # Pasar el estado de la app para usar el modelo ML global
     return PriorityService(db).actualizar_lista_prediccion(app_state=request.app.state)
 
 @router.get("/explain/{periodo_id}", response_model=ShapExplanationResponse)
@@ -75,10 +71,10 @@ async def explain_prediction(
     db: Session = Depends(get_db), 
     user: Usuario = Depends(get_current_user)
 ):
-    # 🔹 Pasar el estado de la app para usar el explainer global
+    # Pasar el estado de la app para usar el explainer global
     result = PriorityService(db).interpretar_puntaje(periodo_id, request.app.state)
     
-    # ✅ Validar y convertir explícitamente a schema Pydantic
+    # Validar y convertir explícitamente a schema Pydantic
     response = ShapExplanationResponse(**result)
 
     return response
@@ -109,7 +105,7 @@ async def get_priority_list(
     fecha_ingreso_max: Optional[str] = Query(None),
     plazo_maximo_cirugia_min: Optional[str] = Query(None),
     plazo_maximo_cirugia_max: Optional[str] = Query(None),
-    search: Optional[str] = Query(None),  # 👈 nuevo parámetro
+    search: Optional[str] = Query(None), 
     user: Usuario = Depends(get_current_user)
 ):
     filters = {
@@ -117,7 +113,7 @@ async def get_priority_list(
         "fecha_ingreso_max": fecha_ingreso_max,
         "plazo_maximo_cirugia_min": plazo_maximo_cirugia_min,
         "plazo_maximo_cirugia_max": plazo_maximo_cirugia_max,
-        "search": search  # 👈 se pasa al servicio
+        "search": search  
     }
     
     return PriorityService(db, user).get_priority_list(page, limit, filters)
